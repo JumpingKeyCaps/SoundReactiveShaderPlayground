@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
-import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.VisualizerScreen
+import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.VisualizerScreen3
 import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.SoundReactiveShaderPlaygroundTheme
 import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
 
@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SoundReactiveShaderPlaygroundTheme {
-                VisualizerScreen(viewModel)
+                VisualizerScreen3(viewModel)
             }
         }
     }
