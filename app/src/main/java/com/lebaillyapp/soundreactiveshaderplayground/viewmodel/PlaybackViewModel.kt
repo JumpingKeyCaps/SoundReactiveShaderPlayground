@@ -6,31 +6,50 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioCaptureMetrics
 import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioPlayer
+import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioVisualizer
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * UI state exposed by the audio playback layer.
+ * UI state exposed by the playback and capture layer.
  */
 data class PlaybackUiState(
     val title: String = "No track selected",
+    val artist: String? = null,
+    val albumArtist: String? = null,
+    val album: String? = null,
+    val genre: String? = null,
+    val recordingYear: Int? = null,
+    val trackNumber: Int? = null,
+    val totalTrackCount: Int? = null,
+    val artworkData: ByteArray? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val hasMedia: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val visualizerErrorMessage: String? = null,
+    val isVisualizerRunning: Boolean = false,
+    val audioSessionId: Int? = null,
+    val captureSize: Int = 0,
+    val captureRateHz: Float? = null,
+    val captureMetrics: AudioCaptureMetrics = AudioCaptureMetrics()
 )
 
 /**
- * Coordinates audio playback and exposes observable playback state.
+ * Coordinates audio playback and native audio capture.
  *
  * @param application Application context.
  */
@@ -39,10 +58,30 @@ class PlaybackViewModel(application: Application) :
 
     private val audioPlayer = AudioPlayer(application)
 
+    private var audioVisualizer: AudioVisualizer? = null
+    private var visualizerSessionId: Int? = null
+    private var lastVisualizerAttemptSessionId: Int? = null
+
+    private var waveformJob: Job? = null
+    private var fftJob: Job? = null
+    private var metricsJob: Job? = null
+
+    private var audioCapturePermissionGranted = false
+
     private val _uiState = MutableStateFlow(PlaybackUiState())
 
-    /** Observable playback state. */
+    /** Observable playback and capture state. */
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
+
+    private val _waveform = MutableStateFlow<ByteArray?>(null)
+
+    /** Latest captured waveform data. */
+    val waveform: StateFlow<ByteArray?> = _waveform.asStateFlow()
+
+    private val _fft = MutableStateFlow<ByteArray?>(null)
+
+    /** Latest captured FFT data. */
+    val fft: StateFlow<ByteArray?> = _fft.asStateFlow()
 
     private val playerListener = object : Player.Listener {
 
@@ -53,9 +92,11 @@ class PlaybackViewModel(application: Application) :
             refreshState()
         }
 
-        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+        override fun onPlayerError(error: PlaybackException) {
             _uiState.update {
-                it.copy(errorMessage = error.message ?: "Playback failed")
+                it.copy(
+                    errorMessage = error.message ?: "Playback failed"
+                )
             }
         }
     }
@@ -71,6 +112,22 @@ class PlaybackViewModel(application: Application) :
         }
     }
 
+    /**
+     * Updates the audio capture permission state.
+     *
+     * @param granted Whether RECORD_AUDIO permission is granted.
+     */
+    fun onAudioCapturePermissionChanged(granted: Boolean) {
+        audioCapturePermissionGranted = granted
+
+        if (!granted) {
+            stopAudioVisualizer()
+            lastVisualizerAttemptSessionId = null
+        } else {
+            lastVisualizerAttemptSessionId = null
+            refreshState()
+        }
+    }
 
     /**
      * Loads and starts the selected audio file.
@@ -90,7 +147,9 @@ class PlaybackViewModel(application: Application) :
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     cursor.getString(
-                        cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
+                        cursor.getColumnIndexOrThrow(
+                            OpenableColumns.DISPLAY_NAME
+                        )
                     )
                 } else {
                     null
@@ -105,7 +164,21 @@ class PlaybackViewModel(application: Application) :
         _uiState.update {
             it.copy(
                 title = fallbackTitle,
+                artist = null,
+                albumArtist = null,
+                album = null,
+                genre = null,
+                recordingYear = null,
+                trackNumber = null,
+                totalTrackCount = null,
+                artworkData = null,
                 errorMessage = null,
+                visualizerErrorMessage = null,
+                isVisualizerRunning = false,
+                audioSessionId = null,
+                captureSize = 0,
+                captureRateHz = null,
+                captureMetrics = AudioCaptureMetrics(),
                 positionMs = 0L,
                 durationMs = 0L,
                 isPlaying = false,
@@ -123,6 +196,9 @@ class PlaybackViewModel(application: Application) :
             // A temporary document grant may still be sufficient.
         }
 
+        stopAudioVisualizer()
+        lastVisualizerAttemptSessionId = null
+
         try {
             audioPlayer.load(uri)
             refreshState()
@@ -138,7 +214,6 @@ class PlaybackViewModel(application: Application) :
             }
         }
     }
-
 
     /** Toggles playback between playing and paused states. */
     fun togglePlayback() {
@@ -157,7 +232,7 @@ class PlaybackViewModel(application: Application) :
     }
 
     /**
-     * Seeks to the requested position.
+     * Seeks to the requested playback position.
      *
      * @param positionMs Target position in milliseconds.
      */
@@ -168,29 +243,171 @@ class PlaybackViewModel(application: Application) :
         refreshState()
     }
 
+    /**
+     * Synchronizes playback state, metadata and audio capture.
+     */
     private fun refreshState() {
+        val metadata = audioPlayer.mediaMetadata
         val duration = audioPlayer.duration
-        val metadataTitle = audioPlayer.mediaMetadata.title
+        val sessionId = audioPlayer.audioSessionId
+
+        val metadataTitle = metadata.title
             ?.toString()
             ?.takeIf { it.isNotBlank() }
 
+        val isPlaying = audioPlayer.isPlaying
+        val hasMedia = audioPlayer.hasMedia
+
         _uiState.update {
             it.copy(
-                title = metadataTitle
-                    ?: it.title,
-                isPlaying = audioPlayer.isPlaying,
+                title = metadataTitle ?: it.title,
+                artist = metadata.artist?.toString(),
+                albumArtist = metadata.albumArtist?.toString(),
+                album = metadata.albumTitle?.toString(),
+                genre = metadata.genre?.toString(),
+                recordingYear = metadata.recordingYear,
+                trackNumber = metadata.trackNumber,
+                totalTrackCount = metadata.totalTrackCount,
+                artworkData = metadata.artworkData,
+                isPlaying = isPlaying,
                 isBuffering = audioPlayer.playbackState ==
                         Player.STATE_BUFFERING,
-                hasMedia = audioPlayer.hasMedia,
+                hasMedia = hasMedia,
                 positionMs = audioPlayer.currentPosition.coerceAtLeast(0L),
                 durationMs = duration,
+                audioSessionId = sessionId.takeIf { it > 0 }
             )
+        }
+
+        updateAudioVisualizer(
+            shouldCapture = hasMedia && isPlaying,
+            sessionId = sessionId
+        )
+    }
+
+    /**
+     * Starts or stops native capture according to playback state.
+     *
+     * @param shouldCapture Whether capture should be active.
+     * @param sessionId Current ExoPlayer audio session ID.
+     */
+    private fun updateAudioVisualizer(
+        shouldCapture: Boolean,
+        sessionId: Int
+    ) {
+        if (!shouldCapture || !audioCapturePermissionGranted || sessionId <= 0) {
+            stopAudioVisualizer()
+
+            if (!shouldCapture) {
+                lastVisualizerAttemptSessionId = null
+            }
+
+            return
+        }
+
+        if (visualizerSessionId == sessionId) return
+        if (lastVisualizerAttemptSessionId == sessionId) return
+
+        stopAudioVisualizer()
+        lastVisualizerAttemptSessionId = sessionId
+
+        try {
+            val visualizer = AudioVisualizer(sessionId)
+            visualizer.start()
+
+            audioVisualizer = visualizer
+            visualizerSessionId = sessionId
+
+            _waveform.value = null
+            _fft.value = null
+
+            _uiState.update {
+                it.copy(
+                    isVisualizerRunning = true,
+                    visualizerErrorMessage = null,
+                    captureSize = visualizer.captureSize,
+                    captureRateHz = visualizer.captureRateHz,
+                    captureMetrics = AudioCaptureMetrics()
+                )
+            }
+
+            waveformJob = viewModelScope.launch {
+                visualizer.waveform.collect { data ->
+                    if (audioVisualizer === visualizer) {
+                        _waveform.value = data
+                    }
+                }
+            }
+
+            fftJob = viewModelScope.launch {
+                visualizer.fft.collect { data ->
+                    if (audioVisualizer === visualizer) {
+                        _fft.value = data
+                    }
+                }
+            }
+
+            metricsJob = viewModelScope.launch {
+                visualizer.metrics.collect { metrics ->
+                    if (audioVisualizer === visualizer) {
+                        _uiState.update {
+                            it.copy(captureMetrics = metrics)
+                        }
+                    }
+                }
+            }
+        } catch (exception: Exception) {
+            stopAudioVisualizer()
+
+            _uiState.update {
+                it.copy(
+                    isVisualizerRunning = false,
+                    visualizerErrorMessage = exception.message
+                        ?: "Unable to initialize audio capture"
+                )
+            }
+        }
+    }
+
+    /** Stops collectors and releases native capture resources. */
+    private fun stopAudioVisualizer() {
+        waveformJob?.cancel()
+        fftJob?.cancel()
+        metricsJob?.cancel()
+
+        waveformJob = null
+        fftJob = null
+        metricsJob = null
+
+        val currentVisualizer = audioVisualizer
+
+        audioVisualizer = null
+        visualizerSessionId = null
+
+        try {
+            currentVisualizer?.close()
+        } catch (_: Exception) {
+            // Native capture cleanup must not prevent player cleanup.
+        } finally {
+            _waveform.value = null
+            _fft.value = null
+
+            _uiState.update {
+                it.copy(
+                    isVisualizerRunning = false,
+                    captureSize = 0,
+                    captureRateHz = null,
+                    captureMetrics = AudioCaptureMetrics()
+                )
+            }
         }
     }
 
     override fun onCleared() {
         audioPlayer.removeListener(playerListener)
+        stopAudioVisualizer()
         audioPlayer.close()
+
         super.onCleared()
     }
 }
