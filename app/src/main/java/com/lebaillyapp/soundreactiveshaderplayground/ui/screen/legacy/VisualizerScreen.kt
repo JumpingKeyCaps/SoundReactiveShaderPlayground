@@ -1,7 +1,7 @@
-package com.lebaillyapp.soundreactiveshaderplayground.ui.screen
+package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.legacy
 
-
-
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -24,24 +24,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
 import java.util.Locale
 
 /**
- * Minimal audio playback interface.
+ * Minimal audio playback and visualization interface.
  *
  * @param viewModel Playback state and command provider.
  */
 @Composable
 fun VisualizerScreen(viewModel: PlaybackViewModel) {
 
-    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
 
-    val launcher = rememberLauncherForActivityResult(
+    val state by viewModel.uiState.collectAsState()
+    val waveform by viewModel.waveform.collectAsState()
+    val fft by viewModel.fft.collectAsState()
+
+    var hasAudioPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasAudioPermission = granted
+    }
+
+    val audioLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let(viewModel::load)
+    }
+
+    LaunchedEffect(hasAudioPermission) {
+        viewModel.onAudioCapturePermissionChanged(hasAudioPermission)
     }
 
     var isSeeking by remember { mutableStateOf(false) }
@@ -111,11 +136,27 @@ fun VisualizerScreen(viewModel: PlaybackViewModel) {
 
         Button(
             onClick = {
-                launcher.launch(arrayOf("audio/*"))
+                audioLauncher.launch(arrayOf("audio/*"))
             },
             modifier = Modifier.padding(top = 8.dp)
         ) {
             Text("Choose audio file")
+        }
+
+        Button(
+            onClick = {
+                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            enabled = !hasAudioPermission,
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Text(
+                if (hasAudioPermission) {
+                    "Audio capture permission granted"
+                } else {
+                    "Enable audio capture"
+                }
+            )
         }
 
         if (state.isBuffering) {
@@ -132,6 +173,60 @@ fun VisualizerScreen(viewModel: PlaybackViewModel) {
                 modifier = Modifier.padding(top = 12.dp)
             )
         }
+
+        state.visualizerErrorMessage?.let { error ->
+            Text(
+                text = "Visualizer: $error",
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+
+        // Temporary audio capture diagnostics.
+
+        Text(
+            text = "AUDIO CAPTURE DIAGNOSTICS",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 28.dp)
+        )
+
+        Text(
+            text = "Permission: ${if (hasAudioPermission) "GRANTED" else "DENIED"}"
+        )
+
+        Text(
+            text = "Visualizer: ${
+                when {
+                    state.visualizerErrorMessage != null -> "ERROR"
+                    state.isVisualizerRunning -> "RUNNING"
+                    else -> "STOPPED"
+                }
+            }"
+        )
+
+        Text(
+            text = "Playback: ${if (state.isPlaying) "PLAYING" else "PAUSED"}"
+        )
+
+        Text(
+            text = "Waveform buffer: ${waveform?.size ?: 0} bytes"
+        )
+
+        Text(
+            text = "FFT buffer: ${fft?.size ?: 0} bytes"
+        )
+
+        Text(
+            text = "Waveform samples: ${
+                waveform?.take(12)?.joinToString(", ") ?: "No data"
+            }"
+        )
+
+        Text(
+            text = "FFT samples: ${
+                fft?.take(12)?.joinToString(", ") ?: "No data"
+            }"
+        )
     }
 }
 
