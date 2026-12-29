@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
-import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.VScreenH
 import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.VScreenHOpti
 import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.SoundReactiveShaderPlaygroundTheme
 import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
