@@ -175,12 +175,12 @@ fun VScreenHOpti(viewModel: PlaybackViewModel) {
     var terrainEnabled by rememberSaveable { mutableStateOf(true) }
     var terrainWorldMode by rememberSaveable { mutableStateOf(true) }
     var analyzerEnabled by rememberSaveable { mutableStateOf(true) }
-    var polarEnabled by rememberSaveable { mutableStateOf(true) }
-    var hexEnabled by rememberSaveable { mutableStateOf(true) }
+    var polarEnabled by rememberSaveable { mutableStateOf(false) }
+    var hexEnabled by rememberSaveable { mutableStateOf(false) }
     var spectrogramEnabled by rememberSaveable { mutableStateOf(true) }
     var trackMapEnabled by rememberSaveable { mutableStateOf(true) }
     var ridgesEnabled by rememberSaveable { mutableStateOf(true) }
-    var tonalEnabled by rememberSaveable { mutableStateOf(true) }
+    var tonalEnabled by rememberSaveable { mutableStateOf(false) }
     var transientEnabled by rememberSaveable { mutableStateOf(true) }
     var centroidEnabled by rememberSaveable { mutableStateOf(true) }
     var signalStatsEnabled by rememberSaveable { mutableStateOf(true) }
@@ -230,7 +230,7 @@ fun VScreenHOpti(viewModel: PlaybackViewModel) {
 
     Column(Modifier.fillMaxSize().crt().background(Color(0xFF050706)).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("sam@srsp:~$ analyze --live", p.primary, Modifier.weight(1f))
+            T("@srsp:~$ analyze --live", p.primary, Modifier.weight(1f))
             T(if (state.isPlaying) "[PLAY]" else "[STOP]", if (state.isPlaying) p.primary else p.inkMuted)
             T(if (state.isVisualizerRunning) "[CAP]" else "[---]", if (state.isVisualizerRunning) p.secondary else p.inkMuted)
             T(
@@ -426,11 +426,21 @@ fun VScreenHOpti(viewModel: PlaybackViewModel) {
                 else T("[ spectrogram paused ]", p.inkMuted)
             }
 
+
+
+
+
             Pane("track map · low/mid/high · tap = seek", p) {
                 SectionSwitch(trackMapEnabled, p) { trackMapEnabled = it }
                 if (trackMapEnabled) TrackMap(viewModel, state.title, state.durationMs, state.positionMs, progress, p)
                 else T("[ track map paused ]", p.inkMuted)
             }
+
+
+
+
+
+
 
             Pane("ridges · fft history", p) {
                 SectionSwitch(ridgesEnabled, p) { ridgesEnabled = it }
@@ -446,13 +456,12 @@ fun VScreenHOpti(viewModel: PlaybackViewModel) {
                 }
             }
 
+
             Pane("tonal balance", p) {
                 SectionSwitch(tonalEnabled, p) { tonalEnabled = it }
                 if (tonalEnabled) TonalTriangle(viewModel, slow, state.title, state.durationMs, state.positionMs, p)
                 else T("[ tonal balance paused ]", p.inkMuted)
             }
-
-
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -484,6 +493,7 @@ fun VScreenHOpti(viewModel: PlaybackViewModel) {
                     } else T("[ centroid compass paused ]", p.inkMuted)
                 }
             }
+
 
             Pane("spectrum + dynamics", p) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1026,7 +1036,21 @@ private fun TonalTriangle(
     }
     Isolate {
         val a = analysis.value
-        T(String.format(Locale.ROOT, "◣ LOW %3.0f   ▲ MID %3.0f   ◢ HIGH %3.0f", a.low * 100, a.mid * 100, a.high * 100), p.ink)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            T(
+                String.format(
+                    Locale.ROOT,
+                    "◣ LOW %3.0f   ▲ MID %3.0f   ◢ HIGH %3.0f",
+                    a.low * 100,
+                    a.mid * 100,
+                    a.high * 100
+                ),
+                p.ink
+            )
+        }
     }
 }
 
