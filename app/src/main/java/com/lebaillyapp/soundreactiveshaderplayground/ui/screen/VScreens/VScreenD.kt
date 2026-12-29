@@ -1,0 +1,848 @@
+package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.VScreens
+
+import android.Manifest
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.ColumnScope
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioCaptureMetrics
+import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.mutableIntStateOf
+import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioAnalysis
+import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.WorkbenchTheme
+import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.paletteFor
+import kotlin.math.abs
+import kotlin.math.atan2
+
+private const val TACTILE_GRAIN_AGSL = """
+uniform float2 res;
+uniform float2 tilt;
+uniform float3 tint;
+float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+half4 main(float2 p) {
+    float2 uv = p / res;
+    float col = floor(p.x / 110.0);
+    float row = floor(p.y);
+    float grain = mix(hash(float2(col, row)), hash(float2(col + 1.0, row)), fract(p.x / 110.0));
+    float d = (uv.y - 0.34 + tilt.y * 0.35 + (uv.x - 0.5) * (tilt.x * 0.75 + 0.25)) * 3.1;
+    float sheen = exp(-d * d) * 0.11;
+    float3 base = tint + (grain - 0.5) * 0.045 + sheen;
+    return half4(clamp(base, 0.0, 1.0), 1.0);
+}
+"""
+
+@Composable
+private fun rememberGravityTilt(): State<Offset> {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val tilt = remember { mutableStateOf(Offset.Zero) }
+    DisposableEffect(owner) {
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                val next = tilt.value * 0.85f + Offset(e.values[0], e.values[1]) * (0.15f / 9.81f)
+                if ((next - tilt.value).getDistance() > 0.002f) tilt.value = next
+            }
+            override fun onAccuracyChanged(s: Sensor?, accuracy: Int) = Unit
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> sensor?.let {
+                    manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI)
+                }
+                Lifecycle.Event.ON_PAUSE -> manager.unregisterListener(listener)
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            manager.unregisterListener(listener)
+        }
+    }
+    return tilt
+}
+
+private fun Modifier.tactileBackdrop(tilt: State<Offset>, palette: ThemePalette): Modifier =
+    if (Build.VERSION.SDK_INT >= 33) {
+        agslBackdrop(tilt, palette)
+    } else {
+        drawBehind {
+            drawRect(Brush.verticalGradient(listOf(palette.bgTop, palette.bgBottom)))
+        }
+    }
+
+@RequiresApi(33)
+private fun Modifier.agslBackdrop(tilt: State<Offset>, palette: ThemePalette): Modifier = drawWithCache {
+    val shader = RuntimeShader(TACTILE_GRAIN_AGSL)
+    shader.setFloatUniform("res", size.width, size.height)
+    shader.setFloatUniform("tint", palette.shaderTint.first, palette.shaderTint.second, palette.shaderTint.third)
+    val brush = ShaderBrush(shader)
+    onDrawBehind {
+        shader.setFloatUniform("tilt", tilt.value.x, tilt.value.y)
+        drawRect(brush)
+    }
+}
+
+private fun Modifier.machinedPlate(palette: ThemePalette, radiusDp: Float = 13f): Modifier = drawWithCache {
+    val r = CornerRadius(radiusDp.dp.toPx())
+    val body = Brush.verticalGradient(listOf(palette.plateTop, palette.plateBottom))
+    val gloss = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.09f), Color.Transparent), endY = minOf(size.height * 0.4f, 40.dp.toPx()))
+    val bevel = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.Transparent, Color.Black.copy(alpha = 0.7f)))
+    val neon = Brush.horizontalGradient(listOf(Color.Transparent, palette.primary.copy(alpha = 0.8f), palette.secondary.copy(alpha = 0.8f), Color.Transparent))
+    onDrawBehind {
+        drawRoundRect(Color.Black.copy(alpha = 0.55f), Offset(0f, 3.dp.toPx()), size, r)
+        drawRoundRect(body, cornerRadius = r)
+        drawRoundRect(gloss, cornerRadius = r)
+        drawRoundRect(bevel, cornerRadius = r, style = Stroke(1.dp.toPx()))
+        drawLine(neon, Offset(size.width * 0.12f, 0.5f), Offset(size.width * 0.88f, 0.5f), 1.dp.toPx())
+    }
+}
+
+private fun Modifier.recessedWell(palette: ThemePalette, radiusDp: Float = 9f): Modifier =
+    clip(RoundedCornerShape(radiusDp.dp)).drawWithCache {
+        val shade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent), endY = 14.dp.toPx())
+        val glare = Brush.linearGradient(0f to Color.White.copy(alpha = 0.12f), 0.42f to Color.White.copy(alpha = 0.02f), 0.43f to Color.Transparent)
+        val rim = Brush.verticalGradient(listOf(Color.Black, palette.primary.copy(alpha = 0.35f)))
+        onDrawWithContent {
+            drawRect(palette.well)
+            drawContent()
+            drawRect(shade)
+            drawRect(glare)
+            drawRoundRect(rim, cornerRadius = CornerRadius(radiusDp.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+        }
+    }
+
+private fun DrawScope.machinedKnobCap(turn: Float, accent: Color, palette: ThemePalette) {
+    val r = size.minDimension / 2f
+    val clamped = turn.coerceIn(0f, 1f)
+    val arc = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+    drawArc(Color.Black.copy(alpha = 0.75f), 135f, 270f, false, style = arc)
+    drawArc(accent.copy(alpha = 0.24f), 135f, 270f * clamped, false, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
+    drawArc(accent, 135f, 270f * clamped, false, style = arc)
+    drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent), center + Offset(0f, r * 0.2f), r), r, center + Offset(0f, r * 0.2f))
+    drawCircle(palette.well, r * 0.76f)
+    val start = 135f + 270f * clamped
+    fun polar(deg: Float, radius: Float) = center + Offset(cos(deg * PI.toFloat() / 180f), sin(deg * PI.toFloat() / 180f)) * radius
+    for (i in 0 until 40) {
+        drawLine(Color.White.copy(alpha = 0.22f), polar(start + i * 9f, r * 0.66f), polar(start + i * 9f, r * 0.75f), 1.dp.toPx())
+    }
+    drawCircle(
+        Brush.sweepGradient(listOf(palette.knobDark, palette.knobLight, palette.knobDark, palette.knobLight, palette.knobDark)),
+        r * 0.62f
+    )
+    for (i in 1..6) drawCircle(Color.Black.copy(alpha = 0.08f), r * 0.09f * i, style = Stroke(1f))
+    drawLine(palette.well, polar(start, r * 0.22f), polar(start, r * 0.56f), 3.dp.toPx(), StrokeCap.Round)
+}
+
+@Composable
+fun VScreenD(viewModel: PlaybackViewModel) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsState()
+    // Never read in composition here: visuals read them in draw scope.
+    val wave = viewModel.waveform.collectAsState()
+    val fft = viewModel.fft.collectAsState()
+    val analysis = viewModel.audioAnalysis.collectAsState()
+
+    var granted by rememberSaveable { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::load) }
+    LaunchedEffect(granted) { viewModel.onAudioCapturePermissionChanged(granted) }
+    val askPermission = { permission.launch(Manifest.permission.RECORD_AUDIO) }
+
+    var theme by rememberSaveable { mutableStateOf(WorkbenchTheme.DONUT_AUBERGINE) }
+    val p = paletteFor(theme)
+    val resolution = rememberSaveable { mutableFloatStateOf(23f) }
+    val relief = rememberSaveable { mutableFloatStateOf(1.5f) }
+    val detail = rememberSaveable { mutableFloatStateOf(1f) }
+    var gain by rememberSaveable { mutableFloatStateOf(100f) }
+    var zoom by rememberSaveable { mutableFloatStateOf(1.5f) }
+    var sens by rememberSaveable { mutableFloatStateOf(1.8f) }
+    var response by rememberSaveable { mutableFloatStateOf(3.88f) }
+
+    var seek by remember { mutableStateOf<Float?>(null) }
+    val progress = seek ?: if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+
+    // Track overview: one accumulation per captured buffer.
+    val overview = remember(state.title, state.durationMs) { FloatArray(512) }
+    val version = remember { mutableIntStateOf(0) }
+    val position by rememberUpdatedState(state.positionMs)
+    LaunchedEffect(overview) {
+        val hits = IntArray(512)
+        viewModel.waveform.collect { data ->
+            if (data == null || data.isEmpty() || state.durationMs <= 0) return@collect
+            var sq = 0f
+            for (s in data) { val c = ((s.toInt() and 0xFF) - 128) / 128f; sq += c * c }
+            val i = (position.toFloat() / state.durationMs * 511).toInt().coerceIn(0, 511)
+            hits[i]++
+            overview[i] += (sqrt(sq / data.size) - overview[i]) / hits[i]
+            version.intValue++
+        }
+    }
+    fun level(i: Int) = (overview[i] * sens).pow(response).coerceIn(0f, 1f)
+
+    val peakHold = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        var hold = 0f
+        while (true) withFrameNanos { now ->
+            val peak = analysis.value.peak
+            if (peak >= peakHold.floatValue) { peakHold.floatValue = peak; hold = 0.7f }
+            else if (hold > 0f) hold -= (now - last) / 1e9f
+            else if (peakHold.floatValue > 0f) peakHold.floatValue = max(peak, peakHold.floatValue - (now - last) / 1.2e9f)
+            last = now
+        }
+    }
+
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF050706)).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("sam@srsp:~$ analyze --live", p.primary, Modifier.weight(1f))
+            T(if (state.isPlaying) "[PLAY]" else "[STOP]", if (state.isPlaying) p.primary else p.inkMuted)
+            T(if (state.isVisualizerRunning) "[CAP]" else "[---]", if (state.isVisualizerRunning) p.secondary else p.inkMuted)
+            T("[skin:${theme.tag}]", p.warn, Modifier.clickable { theme = WorkbenchTheme.entries[(theme.ordinal + 1) % WorkbenchTheme.entries.size] }.padding(6.dp))
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            state.errorMessage?.let { T("ERR: $it", p.error) }
+
+            Pane("track", p) {
+                val art = remember(state.artworkData) { state.artworkData?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+                Row {
+                    Box(Modifier.size(46.dp).border(1.dp, p.border), contentAlignment = Alignment.Center) {
+                        if (art != null) Image(art, "Album artwork", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else T("n/a", p.inkMuted)
+                    }
+                    Column(Modifier.padding(start = 8.dp)) {
+                        T(state.title, p.ink, Modifier.basicMarquee())
+                        T("├─ ${state.artist ?: state.albumArtist ?: "Unknown artist"} / ${state.album ?: "Unknown album"}", p.primary)
+                        T("└─ ${state.genre ?: "—"} · ${state.recordingYear ?: "—"} · trk ${state.trackNumber ?: "—"}/${state.totalTrackCount ?: "—"}", p.inkMuted)
+                    }
+                }
+            }
+
+            Pane("orb: timeline + terrain", p) {
+                Box {
+                    // THE ORB: full-track radial timeline (drag to seek) around the terrain.
+                    val onSeek by rememberUpdatedState { f: Float -> seek = f }
+                    val onSeekDone by rememberUpdatedState { seek?.let { viewModel.seekTo((it * state.durationMs).toLong()) }; seek = null }
+                    Box(Modifier.height(270.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.fillMaxSize().padding(horizontal = 6.dp).pointerInput(state.hasMedia) {
+                                if (!state.hasMedia) return@pointerInput
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                                    val c = Offset(size.width / 2f, size.height / 2f)
+                                    val r = minOf(size.width, size.height) / 2f
+                                    if ((down.position - c).getDistance() !in r * 0.78f..r * 1.08f) return@awaitEachGesture
+                                    fun at(o: Offset) = (atan2(o.y - c.y, o.x - c.x) / (2f * PI.toFloat()) + 1.25f) % 1f
+                                    down.consume(); onSeek(at(down.position))
+                                    while (true) {
+                                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        change.consume(); onSeek(at(change.position))
+                                    }
+                                    onSeekDone()
+                                }
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                version.intValue
+                                val r = size.minDimension / 2f
+                                fun polar(f: Float, d: Float) = center + Offset(cos((f - 0.25f) * 2f * PI.toFloat()), sin((f - 0.25f) * 2f * PI.toFloat())) * d
+                                for (i in 0 until 180) {
+                                    val f = i / 180f
+                                    val v = level((f * 511).toInt())
+                                    val color = if (f <= progress) lerp(p.primary, p.secondary, f) else p.border
+                                    drawLine(color, polar(f, r * 0.86f), polar(f, r * (0.885f + 0.105f * v)), 2.dp.toPx(), StrokeCap.Round)
+                                }
+                                drawCircle(p.ink, 6.dp.toPx(), polar(progress, r * 0.86f))
+                                drawCircle(p.secondary.copy(alpha = 0.3f), 13.dp.toPx(), polar(progress, r * 0.86f))
+                                val a = analysis.value
+                                listOf(a.low to p.primary, a.mid to p.secondary, a.high to p.ink).forEachIndexed { i, (v, color) ->
+                                    val d = r * (0.82f - i * 0.035f)
+                                    val box = Size(d * 2, d * 2)
+                                    val at = center - Offset(d, d)
+                                    val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+                                    drawArc(p.border.copy(alpha = 0.3f), 135f, 270f, false, at, box, style = stroke)
+                                    drawArc(color.copy(alpha = 0.2f), 135f, 270f * v, false, at, box, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+                                    drawArc(color, 135f, 270f * v, false, at, box, style = stroke)
+                                }
+                            }
+                            Box(Modifier.fillMaxSize(0.82f), contentAlignment = Alignment.Center) {
+                                TerrainLens(state.title, state.isPlaying, state.positionMs, state.durationMs, analysis, resolution, relief, detail, p)
+                            }
+                        }
+                    }
+                    Isolate {
+                        val a = analysis.value
+                        T(String.format(Locale.ROOT, "LO %3.0f\nMI %3.0f\nHI %3.0f", a.low * 100, a.mid * 100, a.high * 100), p.primary, Modifier.align(Alignment.TopStart))
+                    }
+                    val m = state.captureMetrics
+                    T("PK ${db(m.peakDb)}\nRMS ${db(m.rmsDb)}", p.secondary, Modifier.align(Alignment.TopEnd))
+                    T("${formatTime((progress * state.durationMs).toLong())}\n/${formatTime(state.durationMs)}", p.ink, Modifier.align(Alignment.BottomStart))
+                    T("${(progress * 100).toInt()}%", p.warn, Modifier.align(Alignment.BottomEnd))
+                }
+            }
+
+            Pane("spectrum + dynamics", p) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Isolate {
+                            val a = analysis.value
+                            T("low  ${bar(a.low)}", p.primary)
+                            T("mid  ${bar(a.mid)}", p.secondary)
+                            T("high ${bar(a.high)}", p.ink)
+                            T("vu   ${bar(a.amplitude)}", p.warn)
+                        }
+                        Isolate { T("hold ${bar(peakHold.floatValue)}", p.error) }
+                        Isolate {
+                            val a = analysis.value
+                            T((if (a.transient > 0.5f) "● TRANSIENT " else "○ transient ") + String.format(Locale.ROOT, "%.2f", a.transient), if (a.transient > 0.5f) p.warn else p.inkMuted)
+                            T("fs ${if (a.samplingRateHz > 0) formatHz(a.samplingRateHz.toFloat()) else "—"}", p.inkMuted)
+                        }
+                    }
+                    val clock = remember { mutableFloatStateOf(0f) }
+                    LaunchedEffect(Unit) { while (true) withFrameNanos { clock.floatValue = (it % 62_831_853_000L) / 1e9f } }
+                    Canvas(Modifier.size(92.dp).border(1.dp, p.border)) {
+                        val a = analysis.value
+                        val t = clock.floatValue
+                        listOf(Triple(a.low, p.primary, 0.30f), Triple(a.mid, p.secondary, 0.20f), Triple(a.high, p.ink, 0.11f)).forEachIndexed { n, (v, color, base) ->
+                            val half = size.minDimension * base * (1f + v * 0.35f)
+                            val ry = t * (1f + n) * if (n == 1) -1f else 1f
+                            val rx = t * 0.4f * (n + 1)
+                            val pts = Array(8) { i ->
+                                val x = if (i and 1 == 0) -half else half
+                                val y = if (i and 2 == 0) -half else half
+                                val z = if (i and 4 == 0) -half else half
+                                val zz = y * sin(rx) + z * cos(rx)
+                                center + Offset(x * cos(ry) + zz * sin(ry), y * cos(rx) - z * sin(rx))
+                            }
+                            for (i in 0 until 8) for (bit in intArrayOf(1, 2, 4)) if (i and bit == 0) drawLine(color, pts[i], pts[i or bit], 1.4.dp.toPx())
+                        }
+                    }
+                }
+            }
+
+            Pane("scope + zoom", p) {
+                val path = remember { Path() }
+                Canvas(Modifier.fillMaxWidth().height(72.dp).border(1.dp, p.border)) {
+                    drawLine(p.border, Offset(0f, center.y), Offset(size.width, center.y))
+                    val data = wave.value ?: return@Canvas
+                    path.reset()
+                    data.forEachIndexed { i, s ->
+                        val x = i * size.width / (data.size - 1).coerceAtLeast(1)
+                        val y = center.y - ((s.toInt() and 0xFF) - 128) / 128f * size.height * 0.4f
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, p.primary.copy(alpha = 0.18f), style = Stroke(8.dp.toPx()))
+                    drawPath(path, p.primary, style = Stroke(1.6.dp.toPx()))
+                }
+                // Zoomed lane following the playhead.
+                Canvas(Modifier.fillMaxWidth().height(40.dp).border(1.dp, p.border)) {
+                    version.intValue
+                    val span = 1f / zoom
+                    val from = (progress - span * 0.72f).coerceIn(0f, max(0f, 1f - span))
+                    for (i in 0 until 100) {
+                        val f = from + span * i / 100f
+                        if (f > 1f) break
+                        val h = level((f * 511).toInt()) * size.height * 0.9f
+                        drawRect(if (f <= progress) p.secondary else p.border, Offset(i * size.width / 100f, (size.height - h) / 2f), Size(size.width / 150f, h))
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Pane("capture", p, Modifier.weight(1f)) {
+                    val m = state.captureMetrics
+                    SpecRow("state", if (!granted) "NOPERM" else if (state.isVisualizerRunning) "ACTIVE" else "IDLE", p)
+                    SpecRow("session", state.audioSessionId?.toString() ?: "—", p)
+                    SpecRow("size", "${state.captureSize} B", p)
+                    SpecRow("rate", state.captureRateHz?.let(::formatHz) ?: "—", p)
+                    SpecRow("sample", if (m.samplingRateHz > 0) formatHz(m.samplingRateHz.toFloat()) else "—", p)
+                    SpecRow("measure", if (m.measurementAvailable) "OK" else "N/A", p)
+                    SpecRow("fft", if (state.isVisualizerRunning) "ACTIVE" else "IDLE", p)
+                    state.visualizerErrorMessage?.let { T(it, p.error) }
+                    if (!granted) T("[ enable capture ]", p.warn, Modifier.clickable { askPermission() }.padding(vertical = 10.dp))
+                    T("audiofx.Visualizer", p.inkMuted)
+                }
+                Pane("hexdump", p, Modifier.weight(1f)) {
+                    Isolate { HexWell("WAVEFORM", wave.value, p) }
+                    Isolate { HexWell("FFT", fft.value, p) }
+                }
+            }
+
+            Pane("config (drag ←→)", p) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Param("grid", resolution.floatValue, 17f..81f, "%.0f", p) { resolution.floatValue = it }
+                        Param("relief", relief.floatValue, 0.5f..2.5f, "%.1f", p) { relief.floatValue = it }
+                        Param("detail", detail.floatValue, 0.2f..2f, "%.1f", p) { detail.floatValue = it }
+                        Param("gain", gain, 0f..100f, "%.0f", p) { gain = it }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Param("zoom", zoom, 0.5f..6f, "%.1f", p) { zoom = it }
+                        Param("sens", sens, 0.5f..5f, "%.1f", p) { sens = it }
+                        Param("resp", response, 0.3f..10f, "%.1f", p) { response = it }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Cmd("[o] open", p.secondary, Modifier.weight(1f)) { picker.launch(arrayOf("audio/*")) }
+            Cmd(if (state.isPlaying) "[space] pause" else "[space] play", if (state.hasMedia) p.primary else p.inkMuted, Modifier.weight(1f)) { if (state.hasMedia) viewModel.togglePlayback() }
+        }
+    }
+}
+
+@Composable
+private fun T(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = color, fontSize = 10.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 3, softWrap = false)
+}
+
+/** Terminal pane: thin frame with its title cut into the top edge. */
+@Composable
+private fun Pane(title: String, p: ThemePalette, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp).border(1.dp, p.primary.copy(alpha = 0.35f)).padding(start = 7.dp, end = 7.dp, top = 9.dp, bottom = 6.dp), content = content)
+        T("┤ $title ├", p.primary, Modifier.padding(start = 8.dp).background(Color(0xFF050706)))
+    }
+}
+
+private fun bar(value: Float): String {
+    val n = (value.coerceIn(0f, 1f) * 18).roundToInt()
+    return "[" + "|".repeat(n) + "·".repeat(18 - n) + "] " + String.format(Locale.ROOT, "%3.0f", value * 100)
+}
+
+private fun db(value: Float?): String = value?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—"
+
+@Composable
+private fun Param(name: String, value: Float, range: ClosedFloatingPointRange<Float>, format: String, p: ThemePalette, onChange: (Float) -> Unit) {
+    val span = range.endInclusive - range.start
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val n = ((value - range.start) / span * 8).roundToInt().coerceIn(0, 8)
+    T(
+        name.padEnd(6) + "=".repeat(n) + "●" + "-".repeat(8 - n) + " " + String.format(Locale.ROOT, format, value), p.ink,
+        Modifier.fillMaxWidth().semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+            setProgress { change(it.coerceIn(range.start, range.endInclusive)); true }
+        }.pointerInput(Unit) {
+            var raw = 0f
+            detectHorizontalDragGestures(onDragStart = { raw = current }) { event, dx ->
+                event.consume()
+                raw = (raw + dx / size.width * span).coerceIn(range.start, range.endInclusive)
+                change(raw)
+            }
+        }.padding(vertical = 7.dp)
+    )
+}
+
+@Composable
+private fun Cmd(text: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(48.dp).border(1.dp, color).background(color.copy(alpha = 0.1f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        T(text, color)
+    }
+}
+
+@Composable
+private fun TerrainLens(
+    trackKey: String, isPlaying: Boolean, positionMs: Long, durationMs: Long, analysis: State<AudioAnalysis>,
+    resolution: State<Float>, reliefState: State<Float>, detailState: State<Float>, palette: ThemePalette
+) {
+    val historyColumns = 96
+    val history = remember(trackKey) { Array(historyColumns) { Array(17) { FloatArray(5) } } }
+    val visited = remember(trackKey) { BooleanArray(historyColumns) }
+    val mesh = remember { TerrainMeshD() }
+    var autoRotation by remember(trackKey) { mutableFloatStateOf(0f) }
+    var viewRotation by rememberSaveable(trackKey) { mutableFloatStateOf(0f) }
+    var viewTilt by rememberSaveable(trackKey) { mutableFloatStateOf(1.1f) }
+    var zoom by rememberSaveable(trackKey) { mutableFloatStateOf(1f) }
+    val rows = resolution.value.roundToInt().coerceIn(17, 81)
+    val relief = reliefState.value
+    val detail = detailState.value
+    val playingState by rememberUpdatedState(isPlaying)
+    val positionState by rememberUpdatedState(positionMs)
+    val durationState by rememberUpdatedState(durationMs)
+
+    LaunchedEffect(trackKey) {
+        var previousFrameNanos = 0L
+        var sampleAccumulator = 0f
+        val fullTurn = 2f * PI.toFloat()
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (previousFrameNanos != 0L) {
+                    val deltaSeconds = ((frameNanos - previousFrameNanos) / 1_000_000_000f)
+                        .coerceIn(0f, 0.05f)
+                    autoRotation = (autoRotation + deltaSeconds * 0.16f) % fullTurn
+
+                    if (playingState && durationState > 0L) {
+                        sampleAccumulator += deltaSeconds
+                        if (sampleAccumulator >= 0.10f) {
+                            sampleAccumulator %= 0.10f
+                            val progress = (positionState.toFloat() / durationState.toFloat()).coerceIn(0f, 1f)
+                            val column = (progress * (history.size - 1)).roundToInt()
+                            val incoming = floatArrayOf(
+                                analysis.value.low.coerceIn(0f, 1f),
+                                analysis.value.mid.coerceIn(0f, 1f),
+                                analysis.value.high.coerceIn(0f, 1f),
+                                analysis.value.amplitude.coerceIn(0f, 1f),
+                                analysis.value.transient.coerceIn(0f, 1f)
+                            )
+                            val lateralRows = history[column].size
+                            for (row in 0 until lateralRows) {
+                                val lateral = row.toFloat() / (lateralRows - 1) * 2f - 1f
+                                val lateralWeight = (0.58f + 0.42f * cos(lateral * PI.toFloat() * 0.5f))
+                                    .coerceIn(0.16f, 1f)
+                                val rowSample = floatArrayOf(
+                                    incoming[0] * lateralWeight,
+                                    incoming[1] * (0.72f + 0.28f * sin(lateral * PI.toFloat() + 0.6f)),
+                                    incoming[2] * (0.55f + 0.45f * cos(lateral * PI.toFloat() * 2f)),
+                                    incoming[3] * lateralWeight,
+                                    incoming[4] * (1f - abs(lateral) * 0.55f)
+                                )
+                                val previous = history[column][row]
+                                history[column][row] = if (visited[column]) {
+                                    FloatArray(rowSample.size) { index ->
+                                        previous[index] * 0.72f + rowSample[index] * 0.28f
+                                    }
+                                } else {
+                                    rowSample
+                                }
+                            }
+                            visited[column] = true
+                        }
+                    }
+                }
+                previousFrameNanos = frameNanos
+            }
+        }
+    }
+
+
+    Box(Modifier.fillMaxSize().pointerInput(trackKey) {
+        detectTransformGestures { _, pan, zoomChange, _ ->
+            viewRotation = (viewRotation + pan.x * 0.008f) % (2f * PI.toFloat())
+            viewTilt = (viewTilt + pan.y * 0.004f).coerceIn(0.25f, 1.55f)
+            zoom = (zoom * zoomChange).coerceIn(0.65f, 1.85f)
+        }
+    }) {
+        Canvas(Modifier.fillMaxSize()) {
+            val columns = historyColumns
+            val yaw = autoRotation + viewRotation
+            val diameter = size.minDimension * 0.94f
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val radius = 1.65f
+            drawCircle(Brush.radialGradient(listOf(palette.primary.copy(alpha = 0.16f), palette.well), center, diameter * 0.5f), diameter * 0.5f)
+            drawCircle(palette.border, diameter * 0.5f, style = Stroke(1.2.dp.toPx()))
+            val cosY = cos(yaw); val sinY = sin(yaw)
+            val cosX = cos(viewTilt); val sinX = sin(viewTilt)
+            val scale = diameter * 0.43f * zoom * 4.6f
+            var px = 0f; var py = 0f
+            fun project(x: Float, y: Float, z: Float) {
+                val rx = x * cosY - z * sinY
+                val rz = x * sinY + z * cosY
+                val k = scale / (6f - y * sinX + rz * cosX).coerceAtLeast(2.5f)
+                px = cx + rx * k
+                py = cy - (y * cosX + rz * sinX) * k
+            }
+            var lowest = Float.MAX_VALUE
+            var highest = -Float.MAX_VALUE
+            for (c in 0 until columns) {
+                val nx = c.toFloat() / (columns - 1) * 2f - 1f
+                val lon = nx * PI.toFloat()
+                for (r in 0 until rows) {
+                    val i = c * rows + r
+                    val nz = r.toFloat() / (rows - 1) * 2f - 1f
+                    val d2 = nx * nx + nz * nz
+                    mesh.inside[i] = d2 <= 1f
+                    if (d2 > 1f) continue
+                    val t = ((sqrt(d2) - 0.65f) / 0.35f).coerceIn(0f, 1f)
+                    val mask = 1f - t * t * (3f - 2f * t)
+                    val at = (nz * 0.5f + 0.5f) * 16f
+                    val lowRow = at.toInt().coerceIn(0, 16)
+                    val f = at - lowRow
+                    val a = history[c][lowRow]
+                    val b = history[c][(lowRow + 1).coerceAtMost(16)]
+                    val lat = nz * PI.toFloat()
+                    val hill = ((a[0] + (b[0] - a[0]) * f) * 0.68f + (a[3] + (b[3] - a[3]) * f) * 0.32f) *
+                            relief * (0.78f + 0.22f * cos(lon * 0.75f))
+                    val ridge = (a[1] + (b[1] - a[1]) * f) * 0.30f * relief * cos(lat * 1.25f + lon * 1.7f)
+                    val fine = (a[2] + (b[2] - a[2]) * f) * 0.18f * detail * sin(lat * 3.8f + lon * 2.4f)
+                    val hit = (a[4] + (b[4] - a[4]) * f) * 0.14f * relief * (1f - abs(nz)) * (0.65f + 0.35f * cos(lon * 2f))
+                    val h = (hill + ridge + fine + hit) * mask * 1.05f
+                    project(nx * radius, h, nz * radius)
+                    mesh.x[i] = px; mesh.y[i] = py; mesh.h[i] = h
+                    lowest = minOf(lowest, h); highest = maxOf(highest, h)
+                }
+            }
+            val range = (highest - lowest).coerceAtLeast(0.0001f)
+            mesh.count.fill(0)
+            fun edge(i: Int, j: Int) {
+                if (!mesh.inside[i] || !mesh.inside[j]) return
+                val band = (((mesh.h[i] + mesh.h[j]) * 0.5f - lowest) / range * 7.99f).toInt().coerceIn(0, 7)
+                val out = mesh.lines[band]
+                var n = mesh.count[band]
+                out[n++] = mesh.x[i]; out[n++] = mesh.y[i]; out[n++] = mesh.x[j]; out[n++] = mesh.y[j]
+                mesh.count[band] = n
+            }
+            for (c in 0 until columns - 1) for (r in 0 until rows) edge(c * rows + r, (c + 1) * rows + r)
+            for (c in 0 until columns step 2) for (r in 0 until rows - 1) edge(c * rows + r, c * rows + r + 1)
+            drawIntoCanvas { canvas ->
+                for (band in 0 until 8) {
+                    val color = elevationColor(band / 7f)
+                    if (band >= 6) {
+                        mesh.paint.color = color.copy(alpha = 0.22f).toArgb()
+                        mesh.paint.strokeWidth = 4.dp.toPx()
+                        canvas.nativeCanvas.drawLines(mesh.lines[band], 0, mesh.count[band], mesh.paint)
+                    }
+                    mesh.paint.color = color.copy(alpha = 0.85f).toArgb()
+                    mesh.paint.strokeWidth = 0.8.dp.toPx()
+                    canvas.nativeCanvas.drawLines(mesh.lines[band], 0, mesh.count[band], mesh.paint)
+                }
+            }
+            var lastX = 0f; var lastY = 0f
+            for (n in 0..72) {
+                val angle = n / 72f * 2f * PI.toFloat()
+                project(cos(angle) * radius, 0f, sin(angle) * radius)
+                if (n > 0) drawLine(palette.primary.copy(alpha = 0.72f), Offset(lastX, lastY), Offset(px, py), 1.1.dp.toPx())
+                lastX = px; lastY = py
+            }
+            val progress = if (durationState > 0L) (positionState.toFloat() / durationState).coerceIn(0f, 1f) else 0f
+            val head = (progress * (columns - 1)).roundToInt() * rows
+            for (i in head until head + rows - 1) if (mesh.inside[i] && mesh.inside[i + 1]) {
+                drawLine(palette.ink, Offset(mesh.x[i], mesh.y[i]), Offset(mesh.x[i + 1], mesh.y[i + 1]), 1.8.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+}
+
+/** Reused across frames: vertex buffers and one line batch per elevation band. */
+private class TerrainMeshD {
+    val x = FloatArray(96 * 81)
+    val y = FloatArray(96 * 81)
+    val h = FloatArray(96 * 81)
+    val inside = BooleanArray(96 * 81)
+    val lines = Array(8) { FloatArray(96 * 81 * 6) }
+    val count = IntArray(8)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+}
+
+private fun elevationColor(t: Float): Color {
+    val stops = listOf(Color(0xFF20B8C8), Color(0xFF4D83D8), Color(0xFFE0B34C), Color(0xFFE45D4F))
+    val i = (t * 3f).toInt().coerceIn(0, 2)
+    return lerp(stops[i], stops[i + 1], (t * 3f - i).coerceIn(0f, 1f))
+}
+
+@Composable
+private fun HexWell(name: String, buffer: ByteArray?, palette: ThemePalette) {
+    val rows = remember(buffer) {
+        (0 until 24)
+            .map { idx ->
+                buffer?.getOrNull(idx)?.let {
+                    String.format(Locale.ROOT, "%02X", it.toInt() and 0xFF)
+                } ?: "--"
+            }
+            .chunked(6)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            "$name · ${buffer?.size ?: 0} B",
+            color = palette.inkMuted,
+            fontSize = 8.sp,
+            fontFamily = FontFamily.Monospace,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .recessedWell(palette, 6f)
+                .padding(horizontal = 4.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            rows.forEach { row ->
+                Text(
+                    row.joinToString("  "),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = palette.primary,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecRow(label: String, value: String, palette: ThemePalette) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, color = palette.inkMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+        Text(value, color = palette.ink, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun GlowLabel(text: String, color: Color, size: Int, mono: Boolean = false, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        fontSize = size.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = if (mono) TextStyle(shadow = Shadow(color.copy(alpha = 0.5f), blurRadius = 10f)) else TextStyle.Default,
+        fontFamily = if (mono) FontFamily.Monospace else FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold
+    )
+}
+
+/** A restart scope of its own: state read inside only invalidates this block. */
+@Composable
+private fun Isolate(content: @Composable () -> Unit) = content()
+
+private fun formatTime(milliseconds: Long): String {
+    val totalSeconds = max(0L, milliseconds) / 1000L
+    return String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
+}
+
+private fun formatHz(value: Float): String = String.format(Locale.ROOT, "%.1f Hz", value)
