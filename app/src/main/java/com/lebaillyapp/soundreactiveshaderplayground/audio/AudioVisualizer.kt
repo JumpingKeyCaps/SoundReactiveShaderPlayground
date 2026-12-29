@@ -53,6 +53,12 @@ class AudioVisualizer(
     /** Latest captured FFT data. */
     val fft: StateFlow<ByteArray?> = _fft.asStateFlow()
 
+    private val _fftSamplingRateHz = MutableStateFlow(0)
+
+    /** Sampling rate associated with the latest FFT buffer. */
+    val fftSamplingRateHz: StateFlow<Int> =
+        _fftSamplingRateHz.asStateFlow()
+
     private val _metrics = MutableStateFlow(AudioCaptureMetrics())
 
     /** Latest native audio measurements. */
@@ -75,6 +81,7 @@ class AudioVisualizer(
             samplingRate: Int
         ) {
             _fft.value = fft.copyOf()
+            _fftSamplingRateHz.value = samplingRate / 1000
         }
     }
 
@@ -216,6 +223,7 @@ class AudioVisualizer(
 
         _waveform.value = null
         _fft.value = null
+        _fftSamplingRateHz.value = 0
         _metrics.value = AudioCaptureMetrics()
     }
 
