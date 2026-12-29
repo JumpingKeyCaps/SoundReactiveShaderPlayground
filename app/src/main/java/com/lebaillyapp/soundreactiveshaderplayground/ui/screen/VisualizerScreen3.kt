@@ -111,7 +111,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private enum class WorkbenchTheme(val tag: String, val label: String) {
+enum class WorkbenchTheme(val tag: String, val label: String) {
     DONUT_AUBERGINE("DONUT", "Glaze & plum"),
     DUB_ACID("ACID", "Chartreuse & volt"),
     TAPE_CREAM("TAPE", "Warm deck & brick"),
@@ -123,7 +123,7 @@ private enum class WorkbenchTheme(val tag: String, val label: String) {
     ARCTIC_DAW("ARCTIC", "Slate & cobalt")
 }
 
-private data class ThemePalette(
+data class ThemePalette(
     val bgTop: Color,
     val bgBottom: Color,
     val plateTop: Color,
@@ -142,7 +142,7 @@ private data class ThemePalette(
     val shaderTint: Triple<Float, Float, Float>
 )
 
-private fun paletteFor(theme: WorkbenchTheme): ThemePalette = when (theme) {
+fun paletteFor(theme: WorkbenchTheme): ThemePalette = when (theme) {
     WorkbenchTheme.DONUT_AUBERGINE -> ThemePalette(
         bgTop = Color(0xFF1D1022),
         bgBottom = Color(0xFF0B060D),
