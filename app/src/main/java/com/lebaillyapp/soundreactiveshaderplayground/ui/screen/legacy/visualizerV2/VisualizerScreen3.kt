@@ -1,4 +1,4 @@
-package com.lebaillyapp.soundreactiveshaderplayground.ui.screen
+package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.legacy.visualizerV2
 
 import android.Manifest
 import android.content.Context
@@ -101,6 +101,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioCaptureMetrics
+import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.legacy.VScreens.formatTime
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.ThemePalette
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.WorkbenchTheme
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.paletteFor
 import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
 import java.util.Locale
 import kotlin.math.PI
@@ -111,209 +115,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-enum class WorkbenchTheme(val tag: String, val label: String) {
-    DONUT_AUBERGINE("DONUT", "Glaze & plum"),
-    DUB_ACID("ACID", "Chartreuse & volt"),
-    TAPE_CREAM("TAPE", "Warm deck & brick"),
-    MIAMI_CRT("MIAMI", "Synthwave & chrome"),
-    SOLAR_BRAUN("BRAUN", "Industrial & orange"),
-    MATCHA_LAB("MATCHA", "Sage & copper"),
-    COBALT_VFD("VFD", "Vacuum cyan & amber"),
-    OXBLOOD_DUB("OXBLOOD", "Wine & brass"),
-    ARCTIC_DAW("ARCTIC", "Slate & cobalt")
-}
 
-data class ThemePalette(
-    val bgTop: Color,
-    val bgBottom: Color,
-    val plateTop: Color,
-    val plateBottom: Color,
-    val well: Color,
-    val border: Color,
-    val primary: Color,
-    val secondary: Color,
-    val warn: Color,
-    val error: Color,
-    val ink: Color,
-    val inkMuted: Color,
-    val onPrimary: Color,
-    val knobDark: Color,
-    val knobLight: Color,
-    val shaderTint: Triple<Float, Float, Float>
-)
 
-fun paletteFor(theme: WorkbenchTheme): ThemePalette = when (theme) {
-    WorkbenchTheme.DONUT_AUBERGINE -> ThemePalette(
-        bgTop = Color(0xFF1D1022),
-        bgBottom = Color(0xFF0B060D),
-        plateTop = Color(0xFF2D1935),
-        plateBottom = Color(0xFF140B18),
-        well = Color(0xFF0A050C),
-        border = Color(0xFF5D3A69),
-        primary = Color(0xFFFF79C6),
-        secondary = Color(0xFFFFD180),
-        warn = Color(0xFFFFB86C),
-        error = Color(0xFFFF5555),
-        ink = Color(0xFFFDF5FA),
-        inkMuted = Color(0xFFB596BD),
-        onPrimary = Color(0xFF1C0818),
-        knobDark = Color(0xFF473152),
-        knobLight = Color(0xFFF5D8EC),
-        shaderTint = Triple(0.14f, 0.06f, 0.16f)
-    )
 
-    WorkbenchTheme.DUB_ACID -> ThemePalette(
-        bgTop = Color(0xFF10151C),
-        bgBottom = Color(0xFF05070A),
-        plateTop = Color(0xFF1E2632),
-        plateBottom = Color(0xFF0D1117),
-        well = Color(0xFF05070A),
-        border = Color(0xFF344156),
-        primary = Color(0xFFD9FF4E),
-        secondary = Color(0xFFB388FF),
-        warn = Color(0xFFFFAB40),
-        error = Color(0xFFFF5252),
-        ink = Color(0xFFF4F7EE),
-        inkMuted = Color(0xFF8E9BB0),
-        onPrimary = Color(0xFF0D1202),
-        knobDark = Color(0xFF3B434E),
-        knobLight = Color(0xFFE4EBD8),
-        shaderTint = Triple(0.08f, 0.13f, 0.05f)
-    )
-
-    WorkbenchTheme.TAPE_CREAM -> ThemePalette(
-        bgTop = Color(0xFFE6DEC9),
-        bgBottom = Color(0xFFCBBFA8),
-        plateTop = Color(0xFFF4EEE2),
-        plateBottom = Color(0xFFD9CEBC),
-        well = Color(0xFF161412),
-        border = Color(0xFF9F917C),
-        primary = Color(0xFFE05A47),
-        secondary = Color(0xFF2B6CB0),
-        warn = Color(0xFFD97706),
-        error = Color(0xFFB91C1C),
-        ink = Color(0xFF191715),
-        inkMuted = Color(0xFF665D53),
-        onPrimary = Color(0xFFFFFBF5),
-        knobDark = Color(0xFF5A524A),
-        knobLight = Color(0xFFFBF7F0),
-        shaderTint = Triple(0.86f, 0.82f, 0.75f)
-    )
-
-    WorkbenchTheme.MIAMI_CRT -> ThemePalette(
-        bgTop = Color(0xFF140D2B),
-        bgBottom = Color(0xFF06040E),
-        plateTop = Color(0xFF231747),
-        plateBottom = Color(0xFF0E091F),
-        well = Color(0xFF05030C),
-        border = Color(0xFF56388A),
-        primary = Color(0xFF38F8FF),
-        secondary = Color(0xFFFF3EA5),
-        warn = Color(0xFFFFC857),
-        error = Color(0xFFFF4D6D),
-        ink = Color(0xFFF5F8FF),
-        inkMuted = Color(0xFF9D8EC7),
-        onPrimary = Color(0xFF04181E),
-        knobDark = Color(0xFF3A2C63),
-        knobLight = Color(0xFFE3F9FF),
-        shaderTint = Triple(0.08f, 0.06f, 0.19f)
-    )
-
-    WorkbenchTheme.SOLAR_BRAUN -> ThemePalette(
-        bgTop = Color(0xFF1A1918),
-        bgBottom = Color(0xFF0A0A09),
-        plateTop = Color(0xFF292725),
-        plateBottom = Color(0xFF141312),
-        well = Color(0xFF080807),
-        border = Color(0xFF4A4642),
-        primary = Color(0xFFFF6B1A),
-        secondary = Color(0xFFE8D5B7),
-        warn = Color(0xFFF59E0B),
-        error = Color(0xFFEF4444),
-        ink = Color(0xFFF6F2EB),
-        inkMuted = Color(0xFF9C948A),
-        onPrimary = Color(0xFF1A0900),
-        knobDark = Color(0xFF3F3B37),
-        knobLight = Color(0xFFEAE3D7),
-        shaderTint = Triple(0.11f, 0.10f, 0.09f)
-    )
-
-    WorkbenchTheme.MATCHA_LAB -> ThemePalette(
-        bgTop = Color(0xFF111C16),
-        bgBottom = Color(0xFF060B08),
-        plateTop = Color(0xFF1B2E24),
-        plateBottom = Color(0xFF0C1510),
-        well = Color(0xFF050A07),
-        border = Color(0xFF345744),
-        primary = Color(0xFF9BE564),
-        secondary = Color(0xFFE08E55),
-        warn = Color(0xFFEAB308),
-        error = Color(0xFFF87171),
-        ink = Color(0xFFF1F7F2),
-        inkMuted = Color(0xFF8AA896),
-        onPrimary = Color(0xFF0C1A06),
-        knobDark = Color(0xFF2E4739),
-        knobLight = Color(0xFFE6F2D9),
-        shaderTint = Triple(0.07f, 0.12f, 0.09f)
-    )
-
-    WorkbenchTheme.COBALT_VFD -> ThemePalette(
-        bgTop = Color(0xFF0A1626),
-        bgBottom = Color(0xFF040912),
-        plateTop = Color(0xFF122640),
-        plateBottom = Color(0xFF081220),
-        well = Color(0xFF03070E),
-        border = Color(0xFF294D7A),
-        primary = Color(0xFF4CD7FF),
-        secondary = Color(0xFFFFB74D),
-        warn = Color(0xFFFFCA28),
-        error = Color(0xFFFF5252),
-        ink = Color(0xFFEFF8FF),
-        inkMuted = Color(0xFF84A3C4),
-        onPrimary = Color(0xFF041521),
-        knobDark = Color(0xFF243D5C),
-        knobLight = Color(0xFFDDF1FF),
-        shaderTint = Triple(0.05f, 0.10f, 0.18f)
-    )
-
-    WorkbenchTheme.OXBLOOD_DUB -> ThemePalette(
-        bgTop = Color(0xFF210E14),
-        bgBottom = Color(0xFF0C0407),
-        plateTop = Color(0xFF341620),
-        plateBottom = Color(0xFF18090E),
-        well = Color(0xFF090305),
-        border = Color(0xFF663143),
-        primary = Color(0xFFE5A93C),
-        secondary = Color(0xFFFF7A90),
-        warn = Color(0xFFF59E0B),
-        error = Color(0xFFEF4444),
-        ink = Color(0xFFFDF3F5),
-        inkMuted = Color(0xFFC295A3),
-        onPrimary = Color(0xFF211200),
-        knobDark = Color(0xFF4F2836),
-        knobLight = Color(0xFFF7E2C0),
-        shaderTint = Triple(0.16f, 0.06f, 0.09f)
-    )
-
-    WorkbenchTheme.ARCTIC_DAW -> ThemePalette(
-        bgTop = Color(0xFFDCE4EC),
-        bgBottom = Color(0xFFB8C6D4),
-        plateTop = Color(0xFFEDF2F7),
-        plateBottom = Color(0xFFCBD5E1),
-        well = Color(0xFF0E1621),
-        border = Color(0xFF8599AE),
-        primary = Color(0xFF2563EB),
-        secondary = Color(0xFF0D9488),
-        warn = Color(0xFFD97706),
-        error = Color(0xFFDC2626),
-        ink = Color(0xFF101824),
-        inkMuted = Color(0xFF526375),
-        onPrimary = Color(0xFFF8FAFC),
-        knobDark = Color(0xFF475569),
-        knobLight = Color(0xFFF8FAFC),
-        shaderTint = Triple(0.81f, 0.86f, 0.91f)
-    )
-}
 
 private const val TACTILE_GRAIN_AGSL = """
 uniform float2 res;
@@ -1321,9 +1125,5 @@ private fun GlowLabel(text: String, color: Color, size: Int, mono: Boolean = fal
     )
 }
 
-private fun formatTime(milliseconds: Long): String {
-    val totalSeconds = max(0L, milliseconds) / 1000L
-    return String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
-}
 
 private fun formatHz(value: Float): String = String.format(Locale.ROOT, "%.1f Hz", value)

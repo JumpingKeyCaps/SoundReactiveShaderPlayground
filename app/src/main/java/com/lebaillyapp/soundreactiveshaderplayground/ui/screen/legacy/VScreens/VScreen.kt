@@ -1,9 +1,10 @@
-package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.VScreens
+package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.legacy.VScreens
 
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -71,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -105,6 +105,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -112,6 +113,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioCaptureMetrics
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.ThemePalette
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.WorkbenchTheme
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.paletteFor
 import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
 import java.util.Locale
 import kotlin.math.PI
@@ -124,7 +128,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
+import kotlin.math.abs
 
 
 private const val TACTILE_GRAIN_AGSL = """
@@ -177,7 +181,7 @@ private fun rememberGravityTilt(): State<Offset> {
     return tilt
 }
 
-private fun Modifier.tactileBackdrop(tilt: State<Offset>, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette): Modifier =
+private fun Modifier.tactileBackdrop(tilt: State<Offset>, palette: ThemePalette): Modifier =
     if (Build.VERSION.SDK_INT >= 33) {
         agslBackdrop(tilt, palette)
     } else {
@@ -187,7 +191,7 @@ private fun Modifier.tactileBackdrop(tilt: State<Offset>, palette: com.lebaillya
     }
 
 @RequiresApi(33)
-private fun Modifier.agslBackdrop(tilt: State<Offset>, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette): Modifier = drawWithCache {
+private fun Modifier.agslBackdrop(tilt: State<Offset>, palette: ThemePalette): Modifier = drawWithCache {
     val shader = RuntimeShader(TACTILE_GRAIN_AGSL)
     shader.setFloatUniform("res", size.width, size.height)
     shader.setFloatUniform("tint", palette.shaderTint.first, palette.shaderTint.second, palette.shaderTint.third)
@@ -198,7 +202,7 @@ private fun Modifier.agslBackdrop(tilt: State<Offset>, palette: com.lebaillyapp.
     }
 }
 
-private fun Modifier.machinedPlate(palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette, radiusDp: Float = 13f): Modifier = drawWithCache {
+private fun Modifier.machinedPlate(palette: ThemePalette, radiusDp: Float = 13f): Modifier = drawWithCache {
     val r = CornerRadius(radiusDp.dp.toPx())
     val body = Brush.verticalGradient(listOf(palette.plateTop, palette.plateBottom))
     val gloss = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.09f), Color.Transparent), endY = minOf(size.height * 0.4f, 40.dp.toPx()))
@@ -213,7 +217,7 @@ private fun Modifier.machinedPlate(palette: com.lebaillyapp.soundreactiveshaderp
     }
 }
 
-private fun Modifier.recessedWell(palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette, radiusDp: Float = 9f): Modifier =
+private fun Modifier.recessedWell(palette: ThemePalette, radiusDp: Float = 9f): Modifier =
     clip(RoundedCornerShape(radiusDp.dp)).drawWithCache {
         val shade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent), endY = 14.dp.toPx())
         val glare = Brush.linearGradient(0f to Color.White.copy(alpha = 0.12f), 0.42f to Color.White.copy(alpha = 0.02f), 0.43f to Color.Transparent)
@@ -227,7 +231,7 @@ private fun Modifier.recessedWell(palette: com.lebaillyapp.soundreactiveshaderpl
         }
     }
 
-private fun DrawScope.machinedKnobCap(turn: Float, accent: Color, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun DrawScope.machinedKnobCap(turn: Float, accent: Color, palette: ThemePalette) {
     val r = size.minDimension / 2f
     val clamped = turn.coerceIn(0f, 1f)
     val arc = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
@@ -266,10 +270,10 @@ fun VScreen(viewModel: PlaybackViewModel) {
     val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::load) }
     LaunchedEffect(hasAudioPermission) { viewModel.onAudioCapturePermissionChanged(hasAudioPermission) }
 
-    var activeTheme by rememberSaveable { mutableStateOf(com.lebaillyapp.soundreactiveshaderplayground.ui.screen.WorkbenchTheme.DONUT_AUBERGINE) }
+    var activeTheme by rememberSaveable { mutableStateOf(WorkbenchTheme.DONUT_AUBERGINE) }
     var masterGain by rememberSaveable { mutableFloatStateOf(100f) }
     val palette =
-        _root_ide_package_.com.lebaillyapp.soundreactiveshaderplayground.ui.screen.paletteFor(
+        paletteFor(
             activeTheme
         )
     val tilt = rememberGravityTilt()
@@ -336,7 +340,7 @@ fun VScreen(viewModel: PlaybackViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    com.lebaillyapp.soundreactiveshaderplayground.ui.screen.WorkbenchTheme.entries.chunked(3).forEach { rowThemes ->
+                    WorkbenchTheme.entries.chunked(3).forEach { rowThemes ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -538,7 +542,7 @@ fun VScreen(viewModel: PlaybackViewModel) {
 private fun Isolate(content: @Composable () -> Unit) = content()
 
 @Composable
-private fun StatusDot(label: String, active: Boolean, color: Color, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun StatusDot(label: String, active: Boolean, color: Color, palette: ThemePalette) {
     Row(
         modifier = Modifier
             .clip(CircleShape)
@@ -554,7 +558,7 @@ private fun StatusDot(label: String, active: Boolean, color: Color, palette: com
 }
 
 @Composable
-private fun ScopeWell(waveform: ByteArray?, expanded: Boolean, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette, onToggle: () -> Unit) {
+private fun ScopeWell(waveform: ByteArray?, expanded: Boolean, palette: ThemePalette, onToggle: () -> Unit) {
     val tracePath = remember { Path() }
     Box(
         modifier = Modifier
@@ -637,7 +641,7 @@ private fun TerrainGridSection(
     high: Float,
     amplitude: Float,
     transient: Float,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     val historyColumns = 96
     val history = remember(trackKey) {
@@ -698,7 +702,7 @@ private fun TerrainGridSection(
                                     incoming[1] * (0.72f + 0.28f * sin(lateral * PI.toFloat() + 0.6f)),
                                     incoming[2] * (0.55f + 0.45f * cos(lateral * PI.toFloat() * 2f)),
                                     incoming[3] * lateralWeight,
-                                    incoming[4] * (1f - kotlin.math.abs(lateral) * 0.55f)
+                                    incoming[4] * (1f - abs(lateral) * 0.55f)
                                 )
                                 val previous = history[column][row]
                                 history[column][row] = if (visited[column]) {
@@ -795,7 +799,7 @@ private fun TerrainGridSection(
                                 relief * (0.78f + 0.22f * cos(lon * 0.75f))
                         val ridge = (a[1] + (b[1] - a[1]) * f) * 0.30f * relief * cos(lat * 1.25f + lon * 1.7f)
                         val fine = (a[2] + (b[2] - a[2]) * f) * 0.18f * detail * sin(lat * 3.8f + lon * 2.4f)
-                        val hit = (a[4] + (b[4] - a[4]) * f) * 0.14f * relief * (1f - kotlin.math.abs(nz)) * (0.65f + 0.35f * cos(lon * 2f))
+                        val hit = (a[4] + (b[4] - a[4]) * f) * 0.14f * relief * (1f - abs(nz)) * (0.65f + 0.35f * cos(lon * 2f))
                         val h = (hill + ridge + fine + hit) * mask * 1.05f
                         project(nx * radius, h, nz * radius)
                         mesh.x[i] = px; mesh.y[i] = py; mesh.h[i] = h
@@ -882,9 +886,9 @@ private class TerrainMesh {
     val inside = BooleanArray(96 * 81)
     val lines = Array(8) { FloatArray(96 * 81 * 6) }
     val count = IntArray(8)
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        style = android.graphics.Paint.Style.STROKE
-        strokeCap = android.graphics.Paint.Cap.ROUND
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
     }
 }
 
@@ -903,7 +907,7 @@ private fun SignalAnalysisSection(
     low: Float,
     mid: Float,
     high: Float,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -941,7 +945,7 @@ private fun CubicSignalTile(
     low: Float,
     mid: Float,
     high: Float,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
+    palette: ThemePalette,
     modifier: Modifier = Modifier
 ) {
     val animatedLow by animateFloatAsState(
@@ -1126,7 +1130,7 @@ private fun BandValuesTile(
     low: Float,
     mid: Float,
     high: Float,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
+    palette: ThemePalette,
     modifier: Modifier = Modifier
 ) {
     val animatedLow by animateFloatAsState(low.coerceIn(0f, 1f), tween(110), label = "lowBandValue")
@@ -1161,7 +1165,7 @@ private fun BandValueRow(
     label: String,
     value: Float,
     accent: Color,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -1210,7 +1214,7 @@ private fun DynamicsMetricsSection(
     samplingRateHz: Int,
     amplitude: Float,
     peak: Float,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1235,7 +1239,7 @@ private fun DynamicsMetricsTile(
     samplingRateHz: Int,
     amplitude: Float,
     peak: Float,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     val scope = rememberCoroutineScope()
     var peakHold by remember { mutableFloatStateOf(0f) }
@@ -1414,7 +1418,7 @@ private fun OverviewWithKnobs(
     waveform: ByteArray?,
     positionMs: Long,
     durationMs: Long,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     val bucketCount = 512
     val overview = remember(trackKey, durationMs) { mutableStateListOf<Float>().apply { repeat(bucketCount) { add(0f) } } }
@@ -1549,9 +1553,9 @@ private fun MachinedKnob(
     default: Float,
     format: String,
     accent: Color,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
-    knobSize: androidx.compose.ui.unit.Dp = 56.dp,
-    itemWidth: androidx.compose.ui.unit.Dp = 76.dp,
+    palette: ThemePalette,
+    knobSize: Dp = 56.dp,
+    itemWidth: Dp = 76.dp,
     onChange: (Float) -> Unit
 ) {
     val span = range.endInclusive - range.start
@@ -1593,7 +1597,7 @@ private fun MachinedKnob(
 private fun MasterGainTile(
     value: Float,
     onValueChange: (Float) -> Unit,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
+    palette: ThemePalette,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1633,7 +1637,7 @@ private fun CapturePermissionTile(
     isPermissionGranted: Boolean,
     isRunning: Boolean,
     onRequestPermission: () -> Unit,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
+    palette: ThemePalette,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1683,7 +1687,7 @@ private fun CapturePlate(
     metrics: AudioCaptureMetrics,
     errorMessage: String?,
     onToggle: () -> Unit,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     Column(
         modifier = modifier
@@ -1773,7 +1777,7 @@ private fun CapturePlate(
  * Draws a compact circular dB meter inspired by classic hardware level indicators.
  */
 @Composable
-private fun CircularMeter(name: String, db: Float?, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun CircularMeter(name: String, db: Float?, palette: ThemePalette) {
     val level = (((db ?: -60f) + 60f) / 60f).coerceIn(0f, 1f)
 
     Column(
@@ -1878,7 +1882,7 @@ private fun CircularMeter(name: String, db: Float?, palette: com.lebaillyapp.sou
 
 @Composable
 private fun PermissionActionBar(
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
+    palette: ThemePalette,
     onClick: () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
@@ -1914,7 +1918,7 @@ private fun InspectorPlate(
     fft: ByteArray?,
     expanded: Boolean,
     onToggle: () -> Unit,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     Column(
         modifier = modifier
@@ -1970,7 +1974,7 @@ private fun InspectorPlate(
 }
 
 @Composable
-private fun HexWell(name: String, buffer: ByteArray?, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun HexWell(name: String, buffer: ByteArray?, palette: ThemePalette) {
     val rows = remember(buffer) {
         (0 until 24)
             .map { idx ->
@@ -2035,7 +2039,7 @@ private fun MergedTransportStrip(
     onSeekFinished: () -> Unit,
     onTogglePlayback: () -> Unit,
     onChooseFile: () -> Unit,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    palette: ThemePalette
 ) {
     val safeDuration = max(duration, 1f)
     val artwork = remember(artworkData) {
@@ -2178,7 +2182,7 @@ private fun MiniKey(
     text: String,
     enabled: Boolean = true,
     accent: Boolean = false,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
+    palette: ThemePalette,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -2219,7 +2223,7 @@ private fun MiniKey(
 }
 
 @Composable
-private fun SpecRow(label: String, value: String, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun SpecRow(label: String, value: String, palette: ThemePalette) {
     Row(Modifier.fillMaxWidth()) {
         Text(label, color = palette.inkMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
         Text(value, color = palette.ink, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
@@ -2241,7 +2245,7 @@ private fun GlowLabel(text: String, color: Color, size: Int, mono: Boolean = fal
     )
 }
 
-private fun formatTime(milliseconds: Long): String {
+public fun formatTime(milliseconds: Long): String {
     val totalSeconds = max(0L, milliseconds) / 1000L
     return String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
 }

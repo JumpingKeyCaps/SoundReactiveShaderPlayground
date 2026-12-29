@@ -1,4 +1,4 @@
-package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.visualizerV2
+package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.legacy.visualizerV2
 
 import android.content.Context
 import android.graphics.RuntimeShader

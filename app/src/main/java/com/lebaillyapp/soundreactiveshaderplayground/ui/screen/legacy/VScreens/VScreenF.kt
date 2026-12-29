@@ -1,9 +1,17 @@
-package com.lebaillyapp.soundreactiveshaderplayground.ui.screen.VScreens
+package VScreens
 
 import android.Manifest
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.ColumnScope
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -13,43 +21,28 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,11 +51,9 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -71,18 +62,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
@@ -90,13 +78,10 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -111,7 +96,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioCaptureMetrics
 import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
 import java.util.Locale
 import kotlin.math.PI
@@ -121,15 +105,21 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.mutableIntStateOf
 import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioAnalysis
+import com.lebaillyapp.soundreactiveshaderplayground.ui.screen.legacy.VScreens.formatTime
 import kotlin.math.atan2
+
+
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.ThemePalette
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.WorkbenchTheme
+import com.lebaillyapp.soundreactiveshaderplayground.ui.theme.VScreenTheme.paletteFor
+import kotlin.math.abs
+import kotlin.math.ln
+
 
 private const val TACTILE_GRAIN_AGSL = """
 uniform float2 res;
@@ -181,7 +171,7 @@ private fun rememberGravityTilt(): State<Offset> {
     return tilt
 }
 
-private fun Modifier.tactileBackdrop(tilt: State<Offset>, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette): Modifier =
+private fun Modifier.tactileBackdrop(tilt: State<Offset>, palette: ThemePalette): Modifier =
     if (Build.VERSION.SDK_INT >= 33) {
         agslBackdrop(tilt, palette)
     } else {
@@ -191,7 +181,7 @@ private fun Modifier.tactileBackdrop(tilt: State<Offset>, palette: com.lebaillya
     }
 
 @RequiresApi(33)
-private fun Modifier.agslBackdrop(tilt: State<Offset>, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette): Modifier = drawWithCache {
+private fun Modifier.agslBackdrop(tilt: State<Offset>, palette: ThemePalette): Modifier = drawWithCache {
     val shader = RuntimeShader(TACTILE_GRAIN_AGSL)
     shader.setFloatUniform("res", size.width, size.height)
     shader.setFloatUniform("tint", palette.shaderTint.first, palette.shaderTint.second, palette.shaderTint.third)
@@ -202,7 +192,7 @@ private fun Modifier.agslBackdrop(tilt: State<Offset>, palette: com.lebaillyapp.
     }
 }
 
-private fun Modifier.machinedPlate(palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette, radiusDp: Float = 13f): Modifier = drawWithCache {
+private fun Modifier.machinedPlate(palette: ThemePalette, radiusDp: Float = 13f): Modifier = drawWithCache {
     val r = CornerRadius(radiusDp.dp.toPx())
     val body = Brush.verticalGradient(listOf(palette.plateTop, palette.plateBottom))
     val gloss = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.09f), Color.Transparent), endY = minOf(size.height * 0.4f, 40.dp.toPx()))
@@ -217,7 +207,7 @@ private fun Modifier.machinedPlate(palette: com.lebaillyapp.soundreactiveshaderp
     }
 }
 
-private fun Modifier.recessedWell(palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette, radiusDp: Float = 9f): Modifier =
+private fun Modifier.recessedWell(palette: ThemePalette, radiusDp: Float = 9f): Modifier =
     clip(RoundedCornerShape(radiusDp.dp)).drawWithCache {
         val shade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent), endY = 14.dp.toPx())
         val glare = Brush.linearGradient(0f to Color.White.copy(alpha = 0.12f), 0.42f to Color.White.copy(alpha = 0.02f), 0.43f to Color.Transparent)
@@ -231,7 +221,7 @@ private fun Modifier.recessedWell(palette: com.lebaillyapp.soundreactiveshaderpl
         }
     }
 
-private fun DrawScope.machinedKnobCap(turn: Float, accent: Color, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun DrawScope.machinedKnobCap(turn: Float, accent: Color, palette: ThemePalette) {
     val r = size.minDimension / 2f
     val clamped = turn.coerceIn(0f, 1f)
     val arc = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
@@ -254,7 +244,7 @@ private fun DrawScope.machinedKnobCap(turn: Float, accent: Color, palette: com.l
 }
 
 @Composable
-fun VScreenC(viewModel: PlaybackViewModel) {
+fun VScreenF(viewModel: PlaybackViewModel) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
     // Never read in composition here: visuals read them in draw scope.
@@ -268,11 +258,9 @@ fun VScreenC(viewModel: PlaybackViewModel) {
     LaunchedEffect(granted) { viewModel.onAudioCapturePermissionChanged(granted) }
     val askPermission = { permission.launch(Manifest.permission.RECORD_AUDIO) }
 
-    var theme by rememberSaveable { mutableStateOf(_root_ide_package_.com.lebaillyapp.soundreactiveshaderplayground.ui.screen.WorkbenchTheme.DONUT_AUBERGINE) }
+    var theme by rememberSaveable { mutableStateOf(WorkbenchTheme.DONUT_AUBERGINE) }
     val p =
-        _root_ide_package_.com.lebaillyapp.soundreactiveshaderplayground.ui.screen.paletteFor(theme)
-    val tilt = rememberGravityTilt()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+        paletteFor(theme)
     val resolution = rememberSaveable { mutableFloatStateOf(23f) }
     val relief = rememberSaveable { mutableFloatStateOf(1.5f) }
     val detail = rememberSaveable { mutableFloatStateOf(1f) }
@@ -315,241 +303,374 @@ fun VScreenC(viewModel: PlaybackViewModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize().tactileBackdrop(tilt, p).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                GlowLabel("SRSP", p.ink, 20, mono = true)
-                GlowLabel(state.errorMessage ?: "SOUND REACTIVE / AUDIO ENGINE", if (state.errorMessage != null) p.error else p.inkMuted, 9)
-            }
-            Chip("PLAY", state.isPlaying, p) {}
-            Spacer(Modifier.width(6.dp))
-            Chip(if (granted) "CAP" else "ENABLE CAPTURE", state.isVisualizerRunning, p) { if (!granted) askPermission() }
-        }
 
-        // THE ORB: full-track radial timeline (drag to seek) around the terrain.
-        val onSeek by rememberUpdatedState { f: Float -> seek = f }
-        val onSeekDone by rememberUpdatedState { seek?.let { viewModel.seekTo((it * state.durationMs).toLong()) }; seek = null }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.fillMaxSize().padding(horizontal = 6.dp).pointerInput(state.hasMedia) {
-                    if (!state.hasMedia) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown(pass = PointerEventPass.Initial)
-                        val c = Offset(size.width / 2f, size.height / 2f)
-                        val r = minOf(size.width, size.height) / 2f
-                        if ((down.position - c).getDistance() !in r * 0.78f..r * 1.08f) return@awaitEachGesture
-                        fun at(o: Offset) = (atan2(o.y - c.y, o.x - c.x) / (2f * PI.toFloat()) + 1.25f) % 1f
-                        down.consume(); onSeek(at(down.position))
-                        while (true) {
-                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            change.consume(); onSeek(at(change.position))
-                        }
-                        onSeekDone()
-                    }
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    version.intValue
-                    val r = size.minDimension / 2f
-                    fun polar(f: Float, d: Float) = center + Offset(cos((f - 0.25f) * 2f * PI.toFloat()), sin((f - 0.25f) * 2f * PI.toFloat())) * d
-                    for (i in 0 until 180) {
-                        val f = i / 180f
-                        val v = level((f * 511).toInt())
-                        val color = if (f <= progress) lerp(p.primary, p.secondary, f) else p.border
-                        drawLine(color, polar(f, r * 0.86f), polar(f, r * (0.885f + 0.105f * v)), 2.dp.toPx(), StrokeCap.Round)
-                    }
-                    drawCircle(p.ink, 6.dp.toPx(), polar(progress, r * 0.86f))
-                    drawCircle(p.secondary.copy(alpha = 0.3f), 13.dp.toPx(), polar(progress, r * 0.86f))
-                    val a = analysis.value
-                    listOf(a.low to p.primary, a.mid to p.secondary, a.high to p.ink).forEachIndexed { i, (v, color) ->
-                        val d = r * (0.82f - i * 0.035f)
-                        val box = Size(d * 2, d * 2)
-                        val at = center - Offset(d, d)
-                        val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
-                        drawArc(p.border.copy(alpha = 0.3f), 135f, 270f, false, at, box, style = stroke)
-                        drawArc(color.copy(alpha = 0.2f), 135f, 270f * v, false, at, box, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
-                        drawArc(color, 135f, 270f * v, false, at, box, style = stroke)
-                    }
-                }
-                Box(Modifier.fillMaxSize(0.82f), contentAlignment = Alignment.Center) {
-                    TerrainLens(state.title, state.isPlaying, state.positionMs, state.durationMs, analysis, resolution, relief, detail, p)
-                }
-            }
-            GlowLabel(formatTime((progress * state.durationMs).toLong()), p.ink, 22, mono = true, modifier = Modifier.align(Alignment.BottomCenter))
+    Column(Modifier.fillMaxSize().crt().background(Color(0xFF050706)).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("sam@srsp:~$ analyze --live", p.primary, Modifier.weight(1f))
+            T(if (state.isPlaying) "[PLAY]" else "[STOP]", if (state.isPlaying) p.primary else p.inkMuted)
+            T(if (state.isVisualizerRunning) "[CAP]" else "[---]", if (state.isVisualizerRunning) p.secondary else p.inkMuted)
+            T("[skin:${theme.tag}]", p.warn, Modifier.clickable { theme = WorkbenchTheme.entries[(theme.ordinal + 1) % WorkbenchTheme.entries.size] }.padding(6.dp))
         }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            state.errorMessage?.let { T("ERR: $it", p.error) }
 
-        // DECK: four pages instead of one long scroll.
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).machinedPlate(p, 18f).padding(10.dp)) {
-            Row(Modifier.fillMaxWidth().recessedWell(p, 10f).padding(3.dp)) {
-                listOf("SIGNAL", "BANDS", "DATA", "TUNE").forEachIndexed { i, name ->
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (tab == i) p.primary else Color.Transparent).clickable { tab = i }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                        GlowLabel(name, if (tab == i) p.onPrimary else p.inkMuted, 10)
+            Pane("track", p) {
+                val art = remember(state.artworkData) { state.artworkData?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+                Row {
+                    Box(Modifier.size(46.dp).border(1.dp, p.border), contentAlignment = Alignment.Center) {
+                        if (art != null) Image(art, "Album artwork", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else T("n/a", p.inkMuted)
+                    }
+                    Column(Modifier.padding(start = 8.dp)) {
+                        T(state.title, p.ink, Modifier.basicMarquee())
+                        T("├─ ${state.artist ?: state.albumArtist ?: "Unknown artist"} / ${state.album ?: "Unknown album"}", p.primary)
+                        T("└─ ${state.genre ?: "—"} · ${state.recordingYear ?: "—"} · trk ${state.trackNumber ?: "—"}/${state.totalTrackCount ?: "—"}", p.inkMuted)
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Column(Modifier.fillMaxWidth().height(212.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (tab) {
-                    0 -> {
-                        val path = remember { Path() }
-                        Canvas(Modifier.fillMaxWidth().height(100.dp).recessedWell(p)) {
-                            drawLine(p.border, Offset(0f, center.y), Offset(size.width, center.y))
-                            val data = wave.value ?: return@Canvas
-                            path.reset()
-                            data.forEachIndexed { i, s ->
-                                val x = i * size.width / (data.size - 1).coerceAtLeast(1)
-                                val y = center.y - ((s.toInt() and 0xFF) - 128) / 128f * size.height * 0.4f
-                                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+
+            Pane("orb: timeline + terrain", p) {
+                Box {
+                    // THE ORB: full-track radial timeline (drag to seek) around the terrain.
+                    val onSeek by rememberUpdatedState { f: Float -> seek = f }
+                    val onSeekDone by rememberUpdatedState { seek?.let { viewModel.seekTo((it * state.durationMs).toLong()) }; seek = null }
+                    Box(Modifier.height(270.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.fillMaxSize().padding(horizontal = 6.dp).pointerInput(state.hasMedia) {
+                                if (!state.hasMedia) return@pointerInput
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                                    val c = Offset(size.width / 2f, size.height / 2f)
+                                    val r = minOf(size.width, size.height) / 2f
+                                    if ((down.position - c).getDistance() !in r * 0.78f..r * 1.08f) return@awaitEachGesture
+                                    fun at(o: Offset) = (atan2(o.y - c.y, o.x - c.x) / (2f * PI.toFloat()) + 1.25f) % 1f
+                                    down.consume(); onSeek(at(down.position))
+                                    while (true) {
+                                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        change.consume(); onSeek(at(change.position))
+                                    }
+                                    onSeekDone()
+                                }
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                version.intValue
+                                val r = size.minDimension / 2f
+                                fun polar(f: Float, d: Float) = center + Offset(cos((f - 0.25f) * 2f * PI.toFloat()), sin((f - 0.25f) * 2f * PI.toFloat())) * d
+                                for (i in 0 until 180) {
+                                    val f = i / 180f
+                                    val v = level((f * 511).toInt())
+                                    val color = if (f <= progress) lerp(p.primary, p.secondary, f) else p.border
+                                    drawLine(color, polar(f, r * 0.86f), polar(f, r * (0.885f + 0.105f * v)), 2.dp.toPx(), StrokeCap.Round)
+                                }
+                                drawCircle(p.ink, 6.dp.toPx(), polar(progress, r * 0.86f))
+                                drawCircle(p.secondary.copy(alpha = 0.3f), 13.dp.toPx(), polar(progress, r * 0.86f))
+                                val a = analysis.value
+                                listOf(a.low to p.primary, a.mid to p.secondary, a.high to p.ink).forEachIndexed { i, (v, color) ->
+                                    val d = r * (0.82f - i * 0.035f)
+                                    val box = Size(d * 2, d * 2)
+                                    val at = center - Offset(d, d)
+                                    val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+                                    drawArc(p.border.copy(alpha = 0.3f), 135f, 270f, false, at, box, style = stroke)
+                                    drawArc(color.copy(alpha = 0.2f), 135f, 270f * v, false, at, box, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+                                    drawArc(color, 135f, 270f * v, false, at, box, style = stroke)
+                                }
                             }
-                            drawPath(path, p.primary.copy(alpha = 0.18f), style = Stroke(8.dp.toPx()))
-                            drawPath(path, p.primary, style = Stroke(1.6.dp.toPx()))
-                        }
-                        // Zoomed lane following the playhead.
-                        Canvas(Modifier.fillMaxWidth().height(56.dp).recessedWell(p)) {
-                            version.intValue
-                            val span = 1f / zoom
-                            val from = (progress - span * 0.72f).coerceIn(0f, max(0f, 1f - span))
-                            for (i in 0 until 100) {
-                                val f = from + span * i / 100f
-                                if (f > 1f) break
-                                val h = level((f * 511).toInt()) * size.height * 0.9f
-                                drawRect(if (f <= progress) p.secondary else p.border, Offset(i * size.width / 100f, (size.height - h) / 2f), Size(size.width / 150f, h))
+                            Box(Modifier.fillMaxSize(0.82f), contentAlignment = Alignment.Center) {
+                                TerrainLens(state.title, state.isPlaying, state.positionMs, state.durationMs, analysis, resolution, relief, detail, p)
                             }
                         }
-                        Canvas(Modifier.fillMaxWidth().height(14.dp).recessedWell(p, 4f)) {
-                            val a = analysis.value
-                            drawRect(Brush.horizontalGradient(listOf(p.primary, p.secondary, p.warn)), size = Size(size.width * a.amplitude, size.height))
-                            for (i in 1..29) drawLine(p.well, Offset(size.width * i / 30f, 0f), Offset(size.width * i / 30f, size.height), 2.dp.toPx())
-                            drawRect(p.ink, Offset(size.width * peakHold.floatValue - 3f, 0f), Size(3f, size.height))
-                        }
+                    }
+                    Isolate {
+                        val a = analysis.value
+                        T(String.format(Locale.ROOT, "LO %3.0f\nMI %3.0f\nHI %3.0f", a.low * 100, a.mid * 100, a.high * 100), p.primary, Modifier.align(Alignment.TopStart))
+                    }
+                    val m = state.captureMetrics
+                    T("PK ${db(m.peakDb)}\nRMS ${db(m.rmsDb)}", p.secondary, Modifier.align(Alignment.TopEnd))
+                    T("${formatTime((progress * state.durationMs).toLong())}\n/${formatTime(state.durationMs)}", p.ink, Modifier.align(Alignment.BottomStart))
+                    T("${(progress * 100).toInt()}%", p.warn, Modifier.align(Alignment.BottomEnd))
+                }
+            }
+
+            Pane("spectrogram · fft · log bins", p) { Spectrogram(viewModel, p) }
+
+            Pane("history", p) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    History("LOW", analysis, { it.low }, p.primary, Modifier.weight(1f))
+                    History("MID", analysis, { it.mid }, p.secondary, Modifier.weight(1f))
+                    History("HIGH", analysis, { it.high }, p.ink, Modifier.weight(1f))
+                }
+            }
+
+            Pane("spectrum + dynamics", p) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Isolate {
                             val a = analysis.value
-                            SpecRow("VU / PEAK", String.format(Locale.ROOT, "%5.1f%% / %5.1f%%", a.amplitude * 100, peakHold.floatValue * 100), p)
-                            SpecRow(if (a.transient > 0.5f) "● TRANSIENT" else "○ TRANSIENT", if (a.samplingRateHz > 0) formatHz(a.samplingRateHz.toFloat()) else "—", p)
+                            T("low  ${bar(a.low)}", p.primary)
+                            T("mid  ${bar(a.mid)}", p.secondary)
+                            T("high ${bar(a.high)}", p.ink)
+                            T("vu   ${bar(a.amplitude)}", p.warn)
                         }
-                    }
-                    1 -> Row(Modifier.fillMaxWidth().height(212.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Canvas(Modifier.weight(1f).fillMaxHeight().recessedWell(p)) {
+                        Isolate { T("hold ${bar(peakHold.floatValue)}", p.error) }
+                        Isolate {
                             val a = analysis.value
-                            listOf(a.low to p.primary, a.mid to p.secondary, a.high to p.ink).forEachIndexed { b, (v, color) ->
-                                val w = size.width / 3f
-                                for (s in 0 until 20) drawRect(
-                                    color.copy(alpha = if (s < v * 20) 1f else 0.1f),
-                                    Offset(b * w + w * 0.18f, size.height * (19 - s) / 20f + 3f), Size(w * 0.64f, size.height / 20f - 5f)
-                                )
-                            }
-                        }
-                        // Nested wireframe cubes, one per band.
-                        val clock = remember { mutableFloatStateOf(0f) }
-                        LaunchedEffect(Unit) { while (true) withFrameNanos { clock.floatValue = (it % 62_831_853_000L) / 1e9f } }
-                        Canvas(Modifier.weight(1f).fillMaxHeight().recessedWell(p)) {
-                            val a = analysis.value
-                            val t = clock.floatValue
-                            listOf(Triple(a.low, p.primary, 0.30f), Triple(a.mid, p.secondary, 0.20f), Triple(a.high, p.ink, 0.11f)).forEachIndexed { n, (v, color, base) ->
-                                val half = size.minDimension * base * (1f + v * 0.35f)
-                                val ry = t * (1f + n) * if (n == 1) -1f else 1f
-                                val rx = t * 0.4f * (n + 1)
-                                val pts = Array(8) { i ->
-                                    val x = if (i and 1 == 0) -half else half
-                                    val y = if (i and 2 == 0) -half else half
-                                    val z = if (i and 4 == 0) -half else half
-                                    val zz = y * sin(rx) + z * cos(rx)
-                                    center + Offset(x * cos(ry) + zz * sin(ry), y * cos(rx) - z * sin(rx))
-                                }
-                                for (i in 0 until 8) for (bit in intArrayOf(1, 2, 4)) if (i and bit == 0) drawLine(color, pts[i], pts[i or bit], 1.4.dp.toPx())
-                            }
+                            T((if (a.transient > 0.5f) "● TRANSIENT " else "○ transient ") + String.format(Locale.ROOT, "%.2f", a.transient), if (a.transient > 0.5f) p.warn else p.inkMuted)
+                            T("fs ${if (a.samplingRateHz > 0) formatHz(a.samplingRateHz.toFloat()) else "—"}", p.inkMuted)
                         }
                     }
-                    2 -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            val m = state.captureMetrics
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                CircularMeter("PEAK", m.peakDb, p); CircularMeter("RMS", m.rmsDb, p)
+                    val clock = remember { mutableFloatStateOf(0f) }
+                    LaunchedEffect(Unit) { while (true) withFrameNanos { clock.floatValue = (it % 62_831_853_000L) / 1e9f } }
+                    Canvas(Modifier.size(92.dp).border(1.dp, p.border)) {
+                        val a = analysis.value
+                        val t = clock.floatValue
+                        listOf(Triple(a.low, p.primary, 0.30f), Triple(a.mid, p.secondary, 0.20f), Triple(a.high, p.ink, 0.11f)).forEachIndexed { n, (v, color, base) ->
+                            val half = size.minDimension * base * (1f + v * 0.35f)
+                            val ry = t * (1f + n) * if (n == 1) -1f else 1f
+                            val rx = t * 0.4f * (n + 1)
+                            val pts = Array(8) { i ->
+                                val x = if (i and 1 == 0) -half else half
+                                val y = if (i and 2 == 0) -half else half
+                                val z = if (i and 4 == 0) -half else half
+                                val zz = y * sin(rx) + z * cos(rx)
+                                center + Offset(x * cos(ry) + zz * sin(ry), y * cos(rx) - z * sin(rx))
                             }
-                            SpecRow("STATE", if (!granted) "NO PERM" else if (state.isVisualizerRunning) "ACTIVE" else "IDLE", p)
-                            SpecRow("SESSION", state.audioSessionId?.toString() ?: "—", p)
-                            SpecRow("SIZE", if (state.captureSize > 0) "${state.captureSize} B" else "—", p)
-                            SpecRow("RATE", state.captureRateHz?.let(::formatHz) ?: "—", p)
-                            SpecRow("SAMPLE", if (m.samplingRateHz > 0) formatHz(m.samplingRateHz.toFloat()) else "—", p)
-                            SpecRow("MEASURE", if (m.measurementAvailable) "OK" else "N/A", p)
-                            state.visualizerErrorMessage?.let { GlowLabel(it, p.error, 9) }
-                            GlowLabel("audiofx.Visualizer", p.inkMuted, 8)
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Isolate { HexWell("WAVEFORM", wave.value, p) }
-                            Isolate { HexWell("FFT", fft.value, p) }
-                        }
-                    }
-                    else -> {
-                        @Composable fun knob(name: String, v: Float, range: ClosedFloatingPointRange<Float>, steps: Int, def: Float, fmt: String, set: (Float) -> Unit) =
-                            MachinedKnob(name, v, range, steps, def, fmt, p.primary, p, 44.dp, 76.dp, set)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            knob("Resolution", resolution.floatValue, 17f..81f, 64, 33f, "%.0f") { resolution.floatValue = it }
-                            knob("Relief", relief.floatValue, 0.5f..2.5f, 20, 1.5f, "%.1fx") { relief.floatValue = it }
-                            knob("Detail", detail.floatValue, 0.2f..2f, 18, 1f, "%.1fx") { detail.floatValue = it }
-                            knob("Volume", gain, 0f..100f, 20, 100f, "%.0f%%") { gain = it }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            knob("Zoom", zoom, 0.5f..6f, 22, 1.5f, "%.2fx") { zoom = it }
-                            knob("Sensitivity", sens, 0.5f..5f, 18, 1.8f, "%.2fx") { sens = it }
-                            knob("Response", response, 0.3f..10f, 97, 3.9f, "%.1f") { response = it }
-                        }
-                        _root_ide_package_.com.lebaillyapp.soundreactiveshaderplayground.ui.screen.WorkbenchTheme.entries.chunked(3).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { Chip(it.tag, it == theme, p, Modifier.weight(1f)) { theme = it } }
-                            }
+                            for (i in 0 until 8) for (bit in intArrayOf(1, 2, 4)) if (i and bit == 0) drawLine(color, pts[i], pts[i or bit], 1.4.dp.toPx())
                         }
                     }
                 }
             }
-        }
 
-        // TRANSPORT
-        val art = remember(state.artworkData) { state.artworkData?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(52.dp).recessedWell(p, 12f).clickable { picker.launch(arrayOf("audio/*")) }, contentAlignment = Alignment.Center) {
-                if (art != null) Image(art, "Open audio", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else GlowLabel("+", p.primary, 26)
+            Pane("scope + zoom", p) {
+                val path = remember { Path() }
+                Canvas(Modifier.fillMaxWidth().height(72.dp).border(1.dp, p.border)) {
+                    drawLine(p.border, Offset(0f, center.y), Offset(size.width, center.y))
+                    val data = wave.value ?: return@Canvas
+                    path.reset()
+                    data.forEachIndexed { i, s ->
+                        val x = i * size.width / (data.size - 1).coerceAtLeast(1)
+                        val y = center.y - ((s.toInt() and 0xFF) - 128) / 128f * size.height * 0.4f
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, p.primary.copy(alpha = 0.18f), style = Stroke(8.dp.toPx()))
+                    drawPath(path, p.primary, style = Stroke(1.6.dp.toPx()))
+                }
+                // Zoomed lane following the playhead.
+                Canvas(Modifier.fillMaxWidth().height(40.dp).border(1.dp, p.border)) {
+                    version.intValue
+                    val span = 1f / zoom
+                    val from = (progress - span * 0.72f).coerceIn(0f, max(0f, 1f - span))
+                    for (i in 0 until 100) {
+                        val f = from + span * i / 100f
+                        if (f > 1f) break
+                        val h = level((f * 511).toInt()) * size.height * 0.9f
+                        drawRect(if (f <= progress) p.secondary else p.border, Offset(i * size.width / 100f, (size.height - h) / 2f), Size(size.width / 150f, h))
+                    }
+                }
             }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(state.title, color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee())
-                GlowLabel("${state.artist ?: state.albumArtist ?: "Unknown artist"} · ${state.album ?: "Unknown album"}", p.inkMuted, 10)
-                GlowLabel(formatTime(state.durationMs), p.primary, 10, mono = true)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Pane("capture", p, Modifier.weight(1f)) {
+                    val m = state.captureMetrics
+                    SpecRow("state", if (!granted) "NOPERM" else if (state.isVisualizerRunning) "ACTIVE" else "IDLE", p)
+                    SpecRow("session", state.audioSessionId?.toString() ?: "—", p)
+                    SpecRow("size", "${state.captureSize} B", p)
+                    SpecRow("rate", state.captureRateHz?.let(::formatHz) ?: "—", p)
+                    SpecRow("sample", if (m.samplingRateHz > 0) formatHz(m.samplingRateHz.toFloat()) else "—", p)
+                    SpecRow("measure", if (m.measurementAvailable) "OK" else "N/A", p)
+                    SpecRow("fft", if (state.isVisualizerRunning) "ACTIVE" else "IDLE", p)
+                    state.visualizerErrorMessage?.let { T(it, p.error) }
+                    if (!granted) T("[ enable capture ]", p.warn, Modifier.clickable { askPermission() }.padding(vertical = 10.dp))
+                    T("audiofx.Visualizer", p.inkMuted)
+                }
+                Pane("hexdump", p, Modifier.weight(1f)) {
+                    Isolate { HexWell("WAVEFORM", wave.value, p) }
+                    Isolate { HexWell("FFT", fft.value, p) }
+                }
             }
-            Canvas(
-                Modifier.size(68.dp).clip(CircleShape).semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" }
-                    .clickable(enabled = state.hasMedia, onClick = viewModel::togglePlayback)
-            ) {
-                drawCircle(Brush.radialGradient(listOf(p.primary.copy(alpha = 0.5f), Color.Transparent)))
-                drawCircle(Brush.verticalGradient(listOf(p.knobLight, p.knobDark)), size.width * 0.42f)
-                drawCircle(if (state.hasMedia) p.primary else p.border, size.width * 0.34f)
-                val u = size.width * 0.11f
-                if (state.isPlaying) for (dx in floatArrayOf(-u, u * 0.3f)) drawRect(p.onPrimary, center + Offset(dx, -u), Size(u * 0.7f, u * 2))
-                else drawPath(Path().apply { moveTo(center.x - u * 0.6f, center.y - u); lineTo(center.x + u, center.y); lineTo(center.x - u * 0.6f, center.y + u); close() }, p.onPrimary)
+
+            Pane("config (drag ←→)", p) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Param("grid", resolution.floatValue, 17f..81f, "%.0f", p) { resolution.floatValue = it }
+                        Param("relief", relief.floatValue, 0.5f..2.5f, "%.1f", p) { relief.floatValue = it }
+                        Param("detail", detail.floatValue, 0.2f..2f, "%.1f", p) { detail.floatValue = it }
+                        Param("gain", gain, 0f..100f, "%.0f", p) { gain = it }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Param("zoom", zoom, 0.5f..6f, "%.1f", p) { zoom = it }
+                        Param("sens", sens, 0.5f..5f, "%.1f", p) { sens = it }
+                        Param("resp", response, 0.3f..10f, "%.1f", p) { response = it }
+                    }
+                }
             }
+            Spacer(Modifier.height(4.dp))
+        }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Cmd("⏏  OPEN", p.secondary, Modifier.weight(1f)) { picker.launch(arrayOf("audio/*")) }
+            Cmd(if (state.isPlaying) "❚❚  PAUSE" else "▶  PLAY", if (state.hasMedia) p.primary else p.inkMuted, Modifier.weight(1f)) { if (state.hasMedia) viewModel.togglePlayback() }
         }
     }
 }
 
 @Composable
-private fun Chip(text: String, on: Boolean, p: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.clip(CircleShape).background(p.well).border(1.dp, if (on) p.primary else p.border, CircleShape)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) { GlowLabel(text, if (on) p.primary else p.inkMuted, 9, mono = true) }
+private fun T(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = color, fontSize = 10.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 3, softWrap = false)
+}
+
+/** Waterfall built from the raw FFT: newest column on the right, log-spaced bins. */
+@Composable
+private fun Spectrogram(viewModel: PlaybackViewModel, p: ThemePalette) {
+    val columns = 160
+    val rows = 64
+    val bitmap = remember { Bitmap.createBitmap(columns, rows, Bitmap.Config.ARGB_8888) }
+    val image = remember { bitmap.asImageBitmap() }
+    val head = remember { mutableIntStateOf(0) }
+    LaunchedEffect(p) {
+        val ramp = IntArray(256) {
+            val t = it / 255f
+            (if (t < 0.45f) lerp(Color.Black, p.primary, t / 0.45f) else if (t < 0.8f) lerp(p.primary, p.warn, (t - 0.45f) / 0.35f) else lerp(p.warn, Color.White, (t - 0.8f) * 5f)).toArgb()
+        }
+        val column = IntArray(rows)
+        viewModel.fft.collect { fft ->
+            if (fft == null || fft.size < 8) return@collect
+            val bins = fft.size / 2
+            for (y in 0 until rows) {
+                val from = bins.toFloat().pow(y / rows.toFloat()).toInt().coerceIn(1, bins - 1)
+                val to = bins.toFloat().pow((y + 1) / rows.toFloat()).toInt().coerceIn(from + 1, bins)
+                var top = 0f
+                for (k in from until to) {
+                    val re = fft[2 * k].toFloat()
+                    val im = fft[2 * k + 1].toFloat()
+                    top = max(top, sqrt(re * re + im * im))
+                }
+                // Display curve only: log compression of the raw magnitude.
+                column[rows - 1 - y] = ramp[(ln(1f + top) / ln(129f) * 255).toInt().coerceIn(0, 255)]
+            }
+            bitmap.setPixels(column, 0, 1, head.intValue % columns, 0, 1, rows)
+            head.intValue++
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().height(96.dp).background(Color.Black)) {
+        val split = head.intValue % columns
+        val step = size.width / columns
+        fun part(src: Int, count: Int, x: Float) {
+            if (count > 0) drawImage(
+                image, srcOffset = IntOffset(src, 0), srcSize = IntSize(count, rows),
+                dstOffset = IntOffset(x.toInt(), 0), dstSize = IntSize((count * step).toInt() + 1, size.height.toInt()),
+                filterQuality = FilterQuality.None
+            )
+        }
+        part(split, columns - split, 0f)
+        part(0, split, (columns - split) * step)
+    }
+}
+
+/** btop-like dotted history of one analyzer value. */
+@Composable
+private fun History(name: String, analysis: State<AudioAnalysis>, pick: (AudioAnalysis) -> Float, color: Color, modifier: Modifier) {
+    val values = remember { FloatArray(48) }
+    val head = remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { analysis.value }.collect {
+            values[head.intValue % values.size] = pick(it)
+            head.intValue++
+        }
+    }
+    Column(modifier) {
+        Isolate { T("$name ${String.format(Locale.ROOT, "%3.0f", pick(analysis.value) * 100)}%", color) }
+        Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+            val start = head.intValue
+            val w = size.width / values.size
+            val h = size.height / 9
+            for (i in values.indices) {
+                val lit = (values[(start + i) % values.size] * 9).roundToInt().coerceIn(0, 9)
+                for (d in 0 until max(1, lit)) drawRect(
+                    color.copy(alpha = if (lit == 0) 0.15f else 0.35f + 0.65f * (d + 1) / lit),
+                    Offset(i * w, size.height - (d + 1) * h), Size(w * 0.6f, h * 0.6f)
+                )
+            }
+        }
+    }
+}
+
+/** Static CRT veil: scanlines and vignette, built once per size. */
+private fun Modifier.crt(): Modifier = drawWithCache {
+    val vignette = Brush.radialGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f), radius = size.maxDimension * 0.65f)
+    onDrawWithContent {
+        drawContent()
+        var y = 0f
+        while (y < size.height) { drawRect(Color.Black.copy(alpha = 0.16f), Offset(0f, y), Size(size.width, 1f)); y += 4f }
+        drawRect(vignette)
+    }
+}
+
+/** Terminal pane: thin frame, bright corner brackets, title cut into the top edge. */
+@Composable
+private fun Pane(title: String, p: ThemePalette, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 6.dp).drawBehind {
+                drawRect(p.primary.copy(alpha = 0.04f))
+                drawRect(p.primary.copy(alpha = 0.28f), style = Stroke(1.dp.toPx()))
+                val l = 10.dp.toPx()
+                for (x in floatArrayOf(0f, size.width)) for (y in floatArrayOf(0f, size.height)) {
+                    drawLine(p.primary, Offset(x, y), Offset(if (x == 0f) l else x - l, y), 2.dp.toPx())
+                    drawLine(p.primary, Offset(x, y), Offset(x, if (y == 0f) l else y - l), 2.dp.toPx())
+                }
+            }.padding(start = 7.dp, end = 7.dp, top = 9.dp, bottom = 7.dp),
+            content = content
+        )
+        T("┤ $title ├", p.primary, Modifier.padding(start = 12.dp).background(Color(0xFF050706)))
+    }
+}
+
+private fun bar(value: Float): String {
+    val n = (value.coerceIn(0f, 1f) * 18).roundToInt()
+    return "■".repeat(n) + "·".repeat(18 - n) + " " + String.format(Locale.ROOT, "%3.0f%%", value * 100)
+}
+
+private fun db(value: Float?): String = value?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—"
+
+@Composable
+private fun Param(name: String, value: Float, range: ClosedFloatingPointRange<Float>, format: String, p: ThemePalette, onChange: (Float) -> Unit) {
+    val span = range.endInclusive - range.start
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val n = ((value - range.start) / span * 8).roundToInt().coerceIn(0, 8)
+    T(
+        name.padEnd(6) + "=".repeat(n) + "●" + "-".repeat(8 - n) + " " + String.format(Locale.ROOT, format, value), p.ink,
+        Modifier.fillMaxWidth().semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+            setProgress { change(it.coerceIn(range.start, range.endInclusive)); true }
+        }.pointerInput(Unit) {
+            var raw = 0f
+            detectHorizontalDragGestures(onDragStart = { raw = current }) { event, dx ->
+                event.consume()
+                raw = (raw + dx / size.width * span).coerceIn(range.start, range.endInclusive)
+                change(raw)
+            }
+        }.padding(vertical = 7.dp)
+    )
+}
+
+@Composable
+private fun Cmd(text: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(48.dp).border(1.dp, color).background(color.copy(alpha = 0.1f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        T(text, color)
+    }
 }
 
 @Composable
 private fun TerrainLens(
     trackKey: String, isPlaying: Boolean, positionMs: Long, durationMs: Long, analysis: State<AudioAnalysis>,
-    resolution: State<Float>, reliefState: State<Float>, detailState: State<Float>, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette
+    resolution: State<Float>, reliefState: State<Float>, detailState: State<Float>, palette: ThemePalette
 ) {
     val historyColumns = 96
     val history = remember(trackKey) { Array(historyColumns) { Array(17) { FloatArray(5) } } }
     val visited = remember(trackKey) { BooleanArray(historyColumns) }
-    val mesh = remember { TerrainMeshC() }
+    val mesh = remember { TerrainMeshF() }
     var autoRotation by remember(trackKey) { mutableFloatStateOf(0f) }
     var viewRotation by rememberSaveable(trackKey) { mutableFloatStateOf(0f) }
     var viewTilt by rememberSaveable(trackKey) { mutableFloatStateOf(1.1f) }
@@ -595,7 +716,7 @@ private fun TerrainLens(
                                     incoming[1] * (0.72f + 0.28f * sin(lateral * PI.toFloat() + 0.6f)),
                                     incoming[2] * (0.55f + 0.45f * cos(lateral * PI.toFloat() * 2f)),
                                     incoming[3] * lateralWeight,
-                                    incoming[4] * (1f - kotlin.math.abs(lateral) * 0.55f)
+                                    incoming[4] * (1f - abs(lateral) * 0.55f)
                                 )
                                 val previous = history[column][row]
                                 history[column][row] = if (visited[column]) {
@@ -666,7 +787,7 @@ private fun TerrainLens(
                             relief * (0.78f + 0.22f * cos(lon * 0.75f))
                     val ridge = (a[1] + (b[1] - a[1]) * f) * 0.30f * relief * cos(lat * 1.25f + lon * 1.7f)
                     val fine = (a[2] + (b[2] - a[2]) * f) * 0.18f * detail * sin(lat * 3.8f + lon * 2.4f)
-                    val hit = (a[4] + (b[4] - a[4]) * f) * 0.14f * relief * (1f - kotlin.math.abs(nz)) * (0.65f + 0.35f * cos(lon * 2f))
+                    val hit = (a[4] + (b[4] - a[4]) * f) * 0.14f * relief * (1f - abs(nz)) * (0.65f + 0.35f * cos(lon * 2f))
                     val h = (hill + ridge + fine + hit) * mask * 1.05f
                     project(nx * radius, h, nz * radius)
                     mesh.x[i] = px; mesh.y[i] = py; mesh.h[i] = h
@@ -715,16 +836,16 @@ private fun TerrainLens(
 }
 
 /** Reused across frames: vertex buffers and one line batch per elevation band. */
-private class TerrainMeshC {
+private class TerrainMeshF {
     val x = FloatArray(96 * 81)
     val y = FloatArray(96 * 81)
     val h = FloatArray(96 * 81)
     val inside = BooleanArray(96 * 81)
     val lines = Array(8) { FloatArray(96 * 81 * 6) }
     val count = IntArray(8)
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        style = android.graphics.Paint.Style.STROKE
-        strokeCap = android.graphics.Paint.Cap.ROUND
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
     }
 }
 
@@ -735,162 +856,7 @@ private fun elevationColor(t: Float): Color {
 }
 
 @Composable
-private fun MachinedKnob(
-    name: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    default: Float,
-    format: String,
-    accent: Color,
-    palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette,
-    knobSize: androidx.compose.ui.unit.Dp = 56.dp,
-    itemWidth: androidx.compose.ui.unit.Dp = 76.dp,
-    onChange: (Float) -> Unit
-) {
-    val span = range.endInclusive - range.start
-    val current by rememberUpdatedState(value)
-    val change by rememberUpdatedState(onChange)
-    val haptic = LocalHapticFeedback.current
-    fun snap(f: Float) = range.start + (f.coerceIn(0f, 1f) * steps).roundToInt() * span / steps
-
-    Column(
-        modifier = Modifier
-            .width(itemWidth)
-            .semantics {
-                contentDescription = name
-                progressBarRangeInfo = ProgressBarRangeInfo(value, range)
-                setProgress { change(snap((it - range.start) / span)); true }
-            }
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { change(default) }) }
-            .pointerInput(Unit) {
-                var raw = 0f
-                detectVerticalDragGestures(onDragStart = { raw = (current - range.start) / span }) { event, dy ->
-                    event.consume()
-                    raw = (raw - dy / 160.dp.toPx()).coerceIn(0f, 1f)
-                    val next = snap(raw)
-                    if (next != current) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        change(next)
-                    }
-                }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Canvas(Modifier.size(knobSize)) { machinedKnobCap((value - range.start) / span, accent, palette) }
-        GlowLabel(String.format(Locale.ROOT, format, value), palette.ink, 11, mono = true)
-        Text(name.uppercase(Locale.ROOT), color = palette.inkMuted, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
-    }
-}
-
-/**
- * Draws a compact circular dB meter inspired by classic hardware level indicators.
- */
-@Composable
-private fun CircularMeter(name: String, db: Float?, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
-    val level = (((db ?: -60f) + 60f) / 60f).coerceIn(0f, 1f)
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(66.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val radius = size.minDimension * 0.37f
-                val stroke = 4.dp.toPx()
-                val startAngle = 135f
-                val sweepAngle = 270f
-
-                drawArc(
-                    color = palette.border.copy(alpha = 0.48f),
-                    startAngle = startAngle,
-                    sweepAngle = sweepAngle,
-                    useCenter = false,
-                    style = Stroke(stroke, cap = StrokeCap.Round)
-                )
-
-                if (level > 0f) {
-                    drawArc(
-                        brush = Brush.sweepGradient(
-                            listOf(
-                                palette.primary,
-                                palette.secondary,
-                                palette.warn,
-                                palette.error
-                            )
-                        ),
-                        startAngle = startAngle,
-                        sweepAngle = sweepAngle * level,
-                        useCenter = false,
-                        style = Stroke(stroke, cap = StrokeCap.Round)
-                    )
-                }
-
-                for (tick in 0..20) {
-                    val angle = (startAngle + sweepAngle * tick / 20f) * PI.toFloat() / 180f
-                    val outer = Offset(
-                        center.x + cos(angle) * (radius + 5.dp.toPx()),
-                        center.y + sin(angle) * (radius + 5.dp.toPx())
-                    )
-                    val inner = Offset(
-                        center.x + cos(angle) * (radius + 1.dp.toPx()),
-                        center.y + sin(angle) * (radius + 1.dp.toPx())
-                    )
-                    drawLine(
-                        color = palette.inkMuted.copy(alpha = 0.7f),
-                        start = inner,
-                        end = outer,
-                        strokeWidth = if (tick % 5 == 0) 1.4.dp.toPx() else 0.8.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                val needleAngle = (startAngle + sweepAngle * level) * PI.toFloat() / 180f
-                drawLine(
-                    color = palette.ink,
-                    start = center,
-                    end = Offset(
-                        center.x + cos(needleAngle) * radius * 0.78f,
-                        center.y + sin(needleAngle) * radius * 0.78f
-                    ),
-                    strokeWidth = 1.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(palette.primary, radius = 2.4.dp.toPx())
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    db?.let { String.format(Locale.ROOT, "%.0f", it) } ?: "—",
-                    color = palette.ink,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    "dB",
-                    color = palette.inkMuted,
-                    fontSize = 7.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-        }
-
-        Text(
-            name,
-            color = palette.inkMuted,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
-        )
-    }
-}
-
-@Composable
-private fun HexWell(name: String, buffer: ByteArray?, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun HexWell(name: String, buffer: ByteArray?, palette: ThemePalette) {
     val rows = remember(buffer) {
         (0 until 24)
             .map { idx ->
@@ -940,7 +906,7 @@ private fun HexWell(name: String, buffer: ByteArray?, palette: com.lebaillyapp.s
 }
 
 @Composable
-private fun SpecRow(label: String, value: String, palette: com.lebaillyapp.soundreactiveshaderplayground.ui.screen.ThemePalette) {
+private fun SpecRow(label: String, value: String, palette: ThemePalette) {
     Row(Modifier.fillMaxWidth()) {
         Text(label, color = palette.inkMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
         Text(value, color = palette.ink, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
@@ -966,9 +932,6 @@ private fun GlowLabel(text: String, color: Color, size: Int, mono: Boolean = fal
 @Composable
 private fun Isolate(content: @Composable () -> Unit) = content()
 
-private fun formatTime(milliseconds: Long): String {
-    val totalSeconds = max(0L, milliseconds) / 1000L
-    return String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
-}
+
 
 private fun formatHz(value: Float): String = String.format(Locale.ROOT, "%.1f Hz", value)
