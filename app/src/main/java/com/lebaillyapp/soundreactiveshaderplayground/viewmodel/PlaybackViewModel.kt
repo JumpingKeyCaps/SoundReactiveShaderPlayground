@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioAnalysis
+import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioAnalyzer
 import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioCaptureMetrics
 import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioPlayer
 import com.lebaillyapp.soundreactiveshaderplayground.audio.AudioVisualizer
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -49,7 +52,7 @@ data class PlaybackUiState(
 )
 
 /**
- * Coordinates audio playback and native audio capture.
+ * Coordinates audio playback, native audio capture and signal analysis.
  *
  * @param application Application context.
  */
@@ -57,6 +60,7 @@ class PlaybackViewModel(application: Application) :
     AndroidViewModel(application) {
 
     private val audioPlayer = AudioPlayer(application)
+    private val audioAnalyzer = AudioAnalyzer()
 
     private var audioVisualizer: AudioVisualizer? = null
     private var visualizerSessionId: Int? = null
@@ -65,6 +69,7 @@ class PlaybackViewModel(application: Application) :
     private var waveformJob: Job? = null
     private var fftJob: Job? = null
     private var metricsJob: Job? = null
+    private var analysisJob: Job? = null
 
     private var audioCapturePermissionGranted = false
 
@@ -82,6 +87,12 @@ class PlaybackViewModel(application: Application) :
 
     /** Latest captured FFT data. */
     val fft: StateFlow<ByteArray?> = _fft.asStateFlow()
+
+    private val _audioAnalysis = MutableStateFlow(AudioAnalysis())
+
+    /** Latest analyzed audio signal data. */
+    val audioAnalysis: StateFlow<AudioAnalysis> =
+        _audioAnalysis.asStateFlow()
 
     private val playerListener = object : Player.Listener {
 
@@ -320,6 +331,8 @@ class PlaybackViewModel(application: Application) :
 
             _waveform.value = null
             _fft.value = null
+            audioAnalyzer.reset()
+            _audioAnalysis.value = AudioAnalysis()
 
             _uiState.update {
                 it.copy(
@@ -356,6 +369,24 @@ class PlaybackViewModel(application: Application) :
                     }
                 }
             }
+
+            analysisJob = viewModelScope.launch {
+                combine(
+                    visualizer.waveform,
+                    visualizer.fft,
+                    visualizer.fftSamplingRateHz
+                ) { waveform, fft, samplingRateHz ->
+                    audioAnalyzer.analyze(
+                        waveform = waveform,
+                        fft = fft,
+                        samplingRateHz = samplingRateHz
+                    )
+                }.collect { analysis ->
+                    if (audioVisualizer === visualizer) {
+                        _audioAnalysis.value = analysis
+                    }
+                }
+            }
         } catch (exception: Exception) {
             stopAudioVisualizer()
 
@@ -374,10 +405,12 @@ class PlaybackViewModel(application: Application) :
         waveformJob?.cancel()
         fftJob?.cancel()
         metricsJob?.cancel()
+        analysisJob?.cancel()
 
         waveformJob = null
         fftJob = null
         metricsJob = null
+        analysisJob = null
 
         val currentVisualizer = audioVisualizer
 
@@ -391,6 +424,9 @@ class PlaybackViewModel(application: Application) :
         } finally {
             _waveform.value = null
             _fft.value = null
+
+            audioAnalyzer.reset()
+            _audioAnalysis.value = AudioAnalysis()
 
             _uiState.update {
                 it.copy(
