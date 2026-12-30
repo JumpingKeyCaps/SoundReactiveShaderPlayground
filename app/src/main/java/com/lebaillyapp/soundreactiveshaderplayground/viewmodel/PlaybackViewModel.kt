@@ -3,6 +3,7 @@ package com.lebaillyapp.soundreactiveshaderplayground.viewmodel
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,6 +53,41 @@ data class PlaybackUiState(
 )
 
 /**
+ * One timestamped audio-analysis sample retained for visual history rendering.
+ *
+ * @property positionMs Playback position when the sample was captured.
+ * @property low Normalized low-frequency energy.
+ * @property mid Normalized mid-frequency energy.
+ * @property high Normalized high-frequency energy.
+ * @property amplitude Normalized signal amplitude.
+ * @property transient Normalized transient intensity.
+ */
+data class VisualAnalysisSample(
+    val positionMs: Long,
+    val low: Float,
+    val mid: Float,
+    val high: Float,
+    val amplitude: Float,
+    val transient: Float
+)
+
+/**
+ * Bounded visual history retained independently from the lifetime of UI pages.
+ *
+ * FFT frames are stored newest-last. Analysis samples are stored in capture order;
+ * their playback positions allow visualizations to rebuild track-oriented timelines.
+ *
+ * @property revision Incremented whenever either history buffer changes.
+ * @property fftFrames Recent raw FFT frames, newest last.
+ * @property analysisSamples Timestamped analysis samples, oldest first.
+ */
+data class VisualHistorySnapshot(
+    val revision: Long = 0L,
+    val fftFrames: List<ByteArray> = emptyList(),
+    val analysisSamples: List<VisualAnalysisSample> = emptyList()
+)
+
+/**
  * Coordinates audio playback, native audio capture and signal analysis.
  *
  * @param application Application context.
@@ -93,6 +129,26 @@ class PlaybackViewModel(application: Application) :
     /** Latest analyzed audio signal data. */
     val audioAnalysis: StateFlow<AudioAnalysis> =
         _audioAnalysis.asStateFlow()
+
+    private val visualHistoryLock = Any()
+    private var lastAnalysisHistorySampleTimeMs = 0L
+
+    private val _visualHistory = MutableStateFlow(VisualHistorySnapshot())
+
+    /**
+     * Bounded visual history used by VScreenAP.
+     *
+     * This flow is additive: existing screens can continue consuming waveform,
+     * fft and audioAnalysis without any API changes.
+     */
+    val visualHistory: StateFlow<VisualHistorySnapshot> =
+        _visualHistory.asStateFlow()
+
+    private companion object {
+        const val MAX_FFT_HISTORY_FRAMES = 512
+        const val MAX_ANALYSIS_HISTORY_SAMPLES = 8192
+        const val ANALYSIS_HISTORY_INTERVAL_MS = 100L
+    }
 
     private val playerListener = object : Player.Listener {
 
@@ -146,6 +202,8 @@ class PlaybackViewModel(application: Application) :
      * @param uri URI of the selected audio document.
      */
     fun load(uri: Uri) {
+        resetVisualHistory()
+
         val contentResolver = getApplication<Application>().contentResolver
 
         val fallbackTitle = try {
@@ -356,6 +414,7 @@ class PlaybackViewModel(application: Application) :
                 visualizer.fft.collect { data ->
                     if (audioVisualizer === visualizer) {
                         _fft.value = data
+                        data?.let(::recordFftFrame)
                     }
                 }
             }
@@ -384,6 +443,7 @@ class PlaybackViewModel(application: Application) :
                 }.collect { analysis ->
                     if (audioVisualizer === visualizer) {
                         _audioAnalysis.value = analysis
+                        recordAnalysisSample(analysis)
                     }
                 }
             }
@@ -397,6 +457,78 @@ class PlaybackViewModel(application: Application) :
                         ?: "Unable to initialize audio capture"
                 )
             }
+        }
+    }
+
+    /**
+     * Appends a defensive copy of the latest FFT frame to the bounded history.
+     *
+     * @param data Raw FFT frame emitted by the active visualizer.
+     */
+    private fun recordFftFrame(data: ByteArray) {
+        if (data.size < 8) return
+
+        synchronized(visualHistoryLock) {
+            val current = _visualHistory.value
+            val frames = if (current.fftFrames.size >= MAX_FFT_HISTORY_FRAMES) {
+                current.fftFrames.drop(1) + data.copyOf()
+            } else {
+                current.fftFrames + data.copyOf()
+            }
+
+            _visualHistory.value = current.copy(
+                revision = current.revision + 1L,
+                fftFrames = frames
+            )
+        }
+    }
+
+    /**
+     * Samples the current analysis at a bounded interval for track-oriented views.
+     *
+     * @param analysis Latest analyzed audio frame.
+     */
+    private fun recordAnalysisSample(analysis: AudioAnalysis) {
+        val now = SystemClock.elapsedRealtime()
+
+        synchronized(visualHistoryLock) {
+            if (now - lastAnalysisHistorySampleTimeMs < ANALYSIS_HISTORY_INTERVAL_MS) {
+                return
+            }
+            lastAnalysisHistorySampleTimeMs = now
+
+            val sample = VisualAnalysisSample(
+                positionMs = audioPlayer.currentPosition.coerceAtLeast(0L),
+                low = analysis.low.coerceIn(0f, 1f),
+                mid = analysis.mid.coerceIn(0f, 1f),
+                high = analysis.high.coerceIn(0f, 1f),
+                amplitude = analysis.amplitude.coerceIn(0f, 1f),
+                transient = analysis.transient.coerceIn(0f, 1f)
+            )
+
+            val current = _visualHistory.value
+            val samples = if (current.analysisSamples.size >= MAX_ANALYSIS_HISTORY_SAMPLES) {
+                current.analysisSamples.drop(1) + sample
+            } else {
+                current.analysisSamples + sample
+            }
+
+            _visualHistory.value = current.copy(
+                revision = current.revision + 1L,
+                analysisSamples = samples
+            )
+        }
+    }
+
+    /**
+     * Clears visual history when a new track is selected.
+     *
+     * Capture interruptions and page changes deliberately do not clear these buffers.
+     */
+    private fun resetVisualHistory() {
+        synchronized(visualHistoryLock) {
+            lastAnalysisHistorySampleTimeMs = 0L
+            _visualHistory.value = VisualHistorySnapshot()
         }
     }
 
