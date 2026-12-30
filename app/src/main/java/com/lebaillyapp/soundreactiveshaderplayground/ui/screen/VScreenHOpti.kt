@@ -128,7 +128,7 @@ private fun Modifier.recessedWell(palette: ThemePalette, radiusDp: Float = 9f): 
 
 //todo - Screen composition !
 @Composable
-fun VScreenHOpti(viewModel: PlaybackViewModel) {
+fun VScreenHOpti(viewModel: PlaybackViewModel,isActive: Boolean) {
     val context = LocalContext.current
     val state by viewModel.uiState.throttled(100L)
     val slow = viewModel.audioAnalysis.throttled(100L)
@@ -1191,7 +1191,7 @@ private fun Cmd(text: String, color: Color, modifier: Modifier, onClick: () -> U
 }
 
 /** One detected transient, retained while its radial wave expands and fades. */
-private data class ImpactWave(val ageSeconds: Float, val strength: Float, val phase: Float)
+data class ImpactWave(val ageSeconds: Float, val strength: Float, val phase: Float)
 
 /** Radial membrane driven directly by the analyser's existing transient envelope. */
 @Composable
