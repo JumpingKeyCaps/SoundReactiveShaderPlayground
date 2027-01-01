@@ -1,4 +1,3 @@
-
 package com.lebaillyapp.soundreactiveshaderplayground.viewmodel
 
 import androidx.lifecycle.ViewModel
@@ -13,6 +12,8 @@ import com.lebaillyapp.soundreactiveshaderplayground.shader.model.ShaderUniformC
 import com.lebaillyapp.soundreactiveshaderplayground.shader.model.ShaderUniformType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +52,8 @@ data class ShaderViewModelState(
  *
  * Rendering and RuntimeShader lifecycle remain outside this ViewModel.
  *
+ * Available presets are loaded automatically when the ViewModel is created.
+ *
  * @param repository Repository providing shader presets.
  */
 class ShaderViewModel(
@@ -63,6 +66,10 @@ class ShaderViewModel(
     private var loadJob: Job? = null
     private var selectionJob: Job? = null
 
+    private var isLoadingPresets = false
+    private var isSelectingPreset = false
+    private var selectionRequestId = 0L
+
     /**
      * Original configuration of the currently selected preset.
      *
@@ -70,24 +77,27 @@ class ShaderViewModel(
      */
     private var selectedPresetTemplate: ShaderPreset? = null
 
+    init {
+        loadPresets()
+    }
+
     /**
      * Loads available presets from the repository.
      */
     fun loadPresets() {
         if (loadJob?.isActive == true) return
 
-        loadJob = viewModelScope.launch {
-            _state.update {
-                it.copy(isLoading = true, errorMessage = null)
-            }
+        isLoadingPresets = true
+        updateLoadingState()
 
+        loadJob = viewModelScope.launch {
             try {
                 val presets = repository.getPresets()
 
                 _state.update {
                     it.copy(
                         presets = presets,
-                        isLoading = selectionJob?.isActive == true
+                        errorMessage = null
                     )
                 }
             } catch (exception: CancellationException) {
@@ -95,11 +105,13 @@ class ShaderViewModel(
             } catch (exception: Exception) {
                 _state.update {
                     it.copy(
-                        isLoading = selectionJob?.isActive == true,
                         errorMessage = exception.message
                             ?: "Unable to load shader presets."
                     )
                 }
+            } finally {
+                isLoadingPresets = false
+                updateLoadingState()
             }
         }
     }
@@ -115,11 +127,12 @@ class ShaderViewModel(
     fun selectPreset(presetId: String) {
         selectionJob?.cancel()
 
-        selectionJob = viewModelScope.launch {
-            _state.update {
-                it.copy(isLoading = true, errorMessage = null)
-            }
+        val requestId = ++selectionRequestId
 
+        isSelectingPreset = true
+        updateLoadingState()
+
+        selectionJob = viewModelScope.launch {
             try {
                 val preset = repository.getPreset(presetId)
                     ?: throw IllegalArgumentException(
@@ -128,6 +141,8 @@ class ShaderViewModel(
 
                 val initialState = buildInitialState(preset)
 
+                currentCoroutineContext().ensureActive()
+
                 selectedPresetTemplate = preset
 
                 _state.update { current ->
@@ -135,19 +150,24 @@ class ShaderViewModel(
                         selectedPreset = initialState.selectedPreset,
                         parameterValues = initialState.parameterValues,
                         uniformValues = initialState.uniformValues,
-                        isLoading = loadJob?.isActive == true,
                         errorMessage = null
                     )
                 }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                _state.update {
-                    it.copy(
-                        isLoading = loadJob?.isActive == true,
-                        errorMessage = exception.message
-                            ?: "Unable to select shader preset."
-                    )
+                if (requestId == selectionRequestId) {
+                    _state.update {
+                        it.copy(
+                            errorMessage = exception.message
+                                ?: "Unable to select shader preset."
+                        )
+                    }
+                }
+            } finally {
+                if (requestId == selectionRequestId) {
+                    isSelectingPreset = false
+                    updateLoadingState()
                 }
             }
         }
@@ -286,7 +306,10 @@ class ShaderViewModel(
                     current.copy(
                         selectedPreset = updatedPreset,
                         parameterValues = current.parameterValues +
-                                (parameterId to ShaderParameterValue.FloatValue(effectiveValue))
+                                (
+                                        parameterId to
+                                                ShaderParameterValue.FloatValue(effectiveValue)
+                                        )
                     )
                 }
 
@@ -395,6 +418,17 @@ class ShaderViewModel(
     }
 
     /**
+     * Updates the public loading state from active operations.
+     */
+    private fun updateLoadingState() {
+        _state.update {
+            it.copy(
+                isLoading = isLoadingPresets || isSelectingPreset
+            )
+        }
+    }
+
+    /**
      * Builds a complete initial state from an immutable preset template.
      *
      * Parameter defaults are applied locally before the state is exposed.
@@ -484,7 +518,10 @@ class ShaderViewModel(
                         )
                     ),
                     parameterValues = current.parameterValues +
-                            (parameter.id to ShaderParameterValue.FloatValue(effectiveValue))
+                            (
+                                    parameter.id to
+                                            ShaderParameterValue.FloatValue(effectiveValue)
+                                    )
                 )
             }
 
@@ -507,7 +544,10 @@ class ShaderViewModel(
                     parameterValues = current.parameterValues +
                             (parameter.id to validatedValue),
                     uniformValues = current.uniformValues +
-                            (target.name to clampUniformComponents(uniform, components))
+                            (
+                                    target.name to
+                                            clampUniformComponents(uniform, components)
+                                    )
                 )
             }
         }
