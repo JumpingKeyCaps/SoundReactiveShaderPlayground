@@ -696,8 +696,8 @@ fun VScreenAP(viewModel: PlaybackViewModel, isActive: Boolean, isVisible: Boolea
                     Param("amp", ridgeAmplification, 0.05f..1.50f, "%.2f", p) { ridgeAmplification = it }
                 }
                 ConfigSection("SPECTROGRAM", "Waterfall bitmap dimensions", p) {
-                    Param("columns", spectrogramColumns, 64f..256f, "%.0f", p) { spectrogramColumns = it }
-                    Param("rows", spectrogramRows, 16f..96f, "%.0f", p) { spectrogramRows = it }
+                    Param("columns", spectrogramColumns, 64f..512f, "%.0f", p) { spectrogramColumns = it }
+                    Param("rows", spectrogramRows, 16f..1024f, "%.0f", p) { spectrogramRows = it }
                 }
                 ConfigSection("ANALYZER", "Number of logarithmic frequency bands", p) {
                     Param("bands", analyzerBands, 16f..96f, "%.0f", p) { analyzerBands = it }
