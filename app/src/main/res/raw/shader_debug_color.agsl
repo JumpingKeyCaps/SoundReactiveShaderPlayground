@@ -2,10 +2,21 @@
 /**
  * Debug Color Shader
  *
- * Minimal AGSL shader used to validate the rendering pipeline.
- * Outputs a constant opaque blue color.
+ * Validates the AGSL rendering pipeline and system uniforms.
  */
 
+uniform float2 resolution;
+uniform float time;
+uniform float deltaTime;
+uniform float frame;
+
 half4 main(float2 fragCoord) {
-    return half4(0.12, 0.45, 0.85, 1.0);
+    float2 uv = fragCoord / resolution;
+
+    return half4(
+        0.12 + 0.1 * sin(time),
+        0.45,
+        0.85,
+        1.0
+    );
 }
