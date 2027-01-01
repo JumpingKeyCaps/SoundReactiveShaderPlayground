@@ -12,15 +12,20 @@ import com.lebaillyapp.soundreactiveshaderplayground.navigation.pages.AudioPlaye
 import com.lebaillyapp.soundreactiveshaderplayground.navigation.pages.ShaderEditorPage
 import com.lebaillyapp.soundreactiveshaderplayground.navigation.pages.ShaderVisualizerPage
 import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.PlaybackViewModel
+import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.ShaderViewModel
 
 
 /**
  * Hosts the main application pages inside a horizontal pager.
  *
- * @param viewModel Shared playback and audio analysis ViewModel.
+ * @param playbackViewModel Shared playback and audio analysis ViewModel.
+ * @param shaderViewModel Shared shader configuration ViewModel.
  */
 @Composable
-fun MainScreen(viewModel: PlaybackViewModel) {
+fun MainScreen(
+    playbackViewModel: PlaybackViewModel,
+    shaderViewModel: ShaderViewModel
+) {
 
     val pagerState = rememberPagerState(
         initialPage = AppPages.PLAYER,
@@ -53,13 +58,16 @@ fun MainScreen(viewModel: PlaybackViewModel) {
 
         when (page) {
             AppPages.PLAYER -> AudioPlayerPage(
-                viewModel = viewModel,
+                viewModel = playbackViewModel,
                 isActive = isActive,
                 isVisible = isVisible
             )
 
             AppPages.VISUALIZER -> ShaderVisualizerPage(
-                isActive = isActive
+                playbackViewModel = playbackViewModel,
+                shaderViewModel = shaderViewModel,
+                isActive = isActive,
+                isVisible = isVisible
             )
 
             AppPages.EDITOR -> ShaderEditorPage(
