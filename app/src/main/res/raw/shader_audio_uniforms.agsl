@@ -1,0 +1,61 @@
+uniform float2 resolution;
+uniform float time;
+uniform float deltaTime;
+uniform float frame;
+
+uniform float uAmplitude;
+uniform float uPeak;
+uniform float uLow;
+uniform float uMid;
+uniform float uHigh;
+uniform float uTransient;
+
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / resolution;
+
+    // Dark background.
+    float3 color = float3(0.012, 0.014, 0.022);
+
+    // Audio values, clamped for visual representation.
+    float values[6];
+    values[0] = clamp(uAmplitude, 0.0, 1.0);
+    values[1] = clamp(uPeak, 0.0, 1.0);
+    values[2] = clamp(uLow, 0.0, 1.0);
+    values[3] = clamp(uMid, 0.0, 1.0);
+    values[4] = clamp(uHigh, 0.0, 1.0);
+    values[5] = clamp(uTransient, 0.0, 1.0);
+
+    // One color per audio channel.
+    float3 colors[6];
+    colors[0] = float3(0.20, 0.65, 1.00);
+    colors[1] = float3(1.00, 0.35, 0.30);
+    colors[2] = float3(0.20, 0.95, 0.55);
+    colors[3] = float3(0.25, 0.75, 1.00);
+    colors[4] = float3(0.75, 0.40, 1.00);
+    colors[5] = float3(1.00, 0.75, 0.25);
+
+    float barHeight = 0.035;
+    float startX = 0.15;
+    float endX = 0.85;
+
+    for (int i = 0; i < 6; i++) {
+        float y = 0.25 + float(i) * 0.10;
+
+        float insideY = 1.0 - step(
+            barHeight,
+            abs(uv.y - y)
+        );
+
+        float insideX = step(startX, uv.x) * step(uv.x, endX);
+
+        float normalizedX = (uv.x - startX) / (endX - startX);
+        float fill = step(normalizedX, values[i]);
+
+        float bar = insideY * insideX * fill;
+
+        color += colors[i] * bar;
+    }
+
+    return half4(half3(color), 1.0);
+}
