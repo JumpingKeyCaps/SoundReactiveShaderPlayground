@@ -20,6 +20,7 @@ fun ShaderVisualizerPage(
         playbackViewModel = playbackViewModel,
         shaderViewModel = shaderViewModel,
         isActive = isActive,
-        isVisible = isVisible
+        isVisible = isVisible,
+        defaultPresetId = "audio_uniforms"
     )
 }
