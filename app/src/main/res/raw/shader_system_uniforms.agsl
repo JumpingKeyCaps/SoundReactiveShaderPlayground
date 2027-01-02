@@ -1,0 +1,62 @@
+uniform float2 resolution;
+uniform float time;
+uniform float deltaTime;
+uniform float frame;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / resolution;
+
+    // Black background.
+    float3 color = float3(0.015);
+
+    // Four horizontal diagnostic bars.
+    float barHeight = 0.035;
+    float startX = 0.15;
+    float endX = 0.85;
+
+    // Resolution: aspect ratio mapped to a visible range.
+    float resolutionValue = clamp(resolution.x / resolution.y, 0.0, 1.0);
+
+    // Time: continuously animated.
+    float timeValue = fract(time * 0.25);
+
+    // Delta time: amplified for visibility.
+    float deltaValue = clamp(deltaTime * 60.0, 0.0, 1.0);
+
+    // Frame: progresses over 120 frames.
+    float frameValue = fract(frame / 120.0);
+
+    // Bar positions.
+    float values[4];
+    values[0] = resolutionValue;
+    values[1] = timeValue;
+    values[2] = deltaValue;
+    values[3] = frameValue;
+
+    // Bar colors.
+    float3 colors[4];
+    colors[0] = float3(0.2, 0.7, 1.0);
+    colors[1] = float3(0.2, 1.0, 0.5);
+    colors[2] = float3(1.0, 0.7, 0.2);
+    colors[3] = float3(0.9, 0.3, 0.8);
+
+    for (int i = 0; i < 4; i++) {
+        float y = 0.35 + float(i) * 0.1;
+
+        float insideY = 1.0 - step(
+            barHeight,
+            abs(uv.y - y)
+        );
+
+        float insideX = step(startX, uv.x) * step(uv.x, endX);
+
+        float bar = insideY * insideX;
+
+        float normalizedX = (uv.x - startX) / (endX - startX);
+        float fill = step(normalizedX, values[i]);
+
+        color += colors[i] * bar * fill;
+    }
+
+    return half4(half3(color), 1.0);
+}
