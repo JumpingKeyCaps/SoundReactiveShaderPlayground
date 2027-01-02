@@ -29,8 +29,8 @@ import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.ShaderViewModel
 /**
  * Full-screen AGSL shader visualizer.
  *
- * Handles shader compilation, system uniforms, preset uniforms
- * and audio modulation.
+ * Handles shader compilation, system uniforms,
+ * audio uniforms and audio modulation.
  *
  * System uniforms:
  * - resolution: float2
@@ -38,36 +38,49 @@ import com.lebaillyapp.soundreactiveshaderplayground.viewmodel.ShaderViewModel
  * - deltaTime: float
  * - frame: float
  *
+ * Audio uniforms:
+ * - uAmplitude: float
+ * - uPeak: float
+ * - uLow: float
+ * - uMid: float
+ * - uHigh: float
+ * - uTransient: float
+ *
  * @param playbackViewModel Shared playback and audio analysis ViewModel.
  * @param shaderViewModel Shader preset and parameter ViewModel.
  * @param isActive Whether this page is the active pager page.
  * @param isVisible Whether this page is currently visible.
+ * @param defaultPresetId Optional preset selected when no preset is active.
  */
 @Composable
 fun VScreenShader(
     playbackViewModel: PlaybackViewModel,
     shaderViewModel: ShaderViewModel,
     isActive: Boolean,
-    isVisible: Boolean
+    isVisible: Boolean,
+    defaultPresetId: String? = null
 ) {
     val shaderState by shaderViewModel.state.collectAsState()
     val selectedPreset = shaderState.selectedPreset
 
-    /*
-     * Select the debug preset when no preset is selected.
+    /**
+     * Selects the requested default preset when none is selected.
+     * Falls back to the first available preset.
      */
-    LaunchedEffect(shaderState.presets, selectedPreset) {
+    LaunchedEffect(shaderState.presets, selectedPreset, defaultPresetId) {
         if (selectedPreset == null && shaderState.presets.isNotEmpty()) {
-            val defaultPreset = shaderState.presets.firstOrNull {
-                it.id == "debug_color"
-            } ?: shaderState.presets.first()
+            val defaultPreset = defaultPresetId
+                ?.let { presetId ->
+                    shaderState.presets.firstOrNull { it.id == presetId }
+                }
+                ?: shaderState.presets.first()
 
             shaderViewModel.selectPreset(defaultPreset.id)
         }
     }
 
-    /*
-     * Keep the last audio analysis when P1 becomes inactive.
+    /**
+     * Keeps the last audio analysis when P1 becomes inactive.
      */
     val audioAnalysisState = remember {
         mutableStateOf(AudioAnalysis())
@@ -88,8 +101,8 @@ fun VScreenShader(
 
     val shaderSource = selectedPreset?.source
 
-    /*
-     * Compile only when the shader source changes.
+    /**
+     * Compiles the shader only when its source changes.
      */
     val shaderCompileResult = remember(
         shaderSource,
@@ -110,7 +123,7 @@ fun VScreenShader(
         runtimeShader?.let { ShaderBrush(it) }
     }
 
-    /*
+    /**
      * System uniform state.
      */
     var frameIndex by remember(runtimeShader) {
@@ -121,8 +134,8 @@ fun VScreenShader(
         mutableStateOf<String?>(null)
     }
 
-    /*
-     * Update time-related system uniforms at display frame rate.
+    /**
+     * Updates time-related system uniforms at display frame rate.
      *
      * The loop is cancelled automatically when P1 becomes inactive,
      * invisible or when the RuntimeShader changes.
@@ -179,8 +192,8 @@ fun VScreenShader(
         }
     }
 
-    /*
-     * Apply preset values and audio modulation.
+    /**
+     * Applies preset values, raw audio uniforms and audio modulation.
      */
     LaunchedEffect(
         runtimeShader,
@@ -195,7 +208,7 @@ fun VScreenShader(
         val preset = selectedPreset ?: return@LaunchedEffect
 
         try {
-            // Apply base uniform values.
+            // Apply base preset uniform values.
             preset.uniforms.forEach { uniform ->
                 val values = shaderState.uniformValues[uniform.name]
                     ?: uniform.defaultValue
@@ -206,13 +219,47 @@ fun VScreenShader(
                 )
             }
 
-            // Apply audio modulation while P1 is active.
+            // Apply raw audio analysis values.
+            if (isActive) {
+                shader.setFloatUniform(
+                    "uAmplitude",
+                    audioAnalysis.amplitude
+                )
+
+                shader.setFloatUniform(
+                    "uPeak",
+                    audioAnalysis.peak
+                )
+
+                shader.setFloatUniform(
+                    "uLow",
+                    audioAnalysis.low
+                )
+
+                shader.setFloatUniform(
+                    "uMid",
+                    audioAnalysis.mid
+                )
+
+                shader.setFloatUniform(
+                    "uHigh",
+                    audioAnalysis.high
+                )
+
+                shader.setFloatUniform(
+                    "uTransient",
+                    audioAnalysis.transient
+                )
+            }
+
+            // Apply audio modulation on top of raw audio values.
             if (isActive && preset.modulation.enabled) {
                 val enabledMappings = preset.modulation.mappings
                     .filter { it.enabled }
                     .groupBy { it.targetUniform }
 
                 enabledMappings.forEach { (targetUniform, mappings) ->
+
                     // No implicit combination of multiple mappings.
                     if (mappings.size != 1) return@forEach
 
