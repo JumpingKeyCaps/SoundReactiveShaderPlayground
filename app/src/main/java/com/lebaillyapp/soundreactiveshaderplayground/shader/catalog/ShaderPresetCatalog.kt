@@ -46,12 +46,32 @@ object ShaderPresetCatalog {
     /** Registered shader preset definitions. */
     val presets: List<ShaderPresetDefinition> = listOf(
 
+        //--> DEBUG SHADER
         ShaderPresetDefinition(
             id = "debug_color",
             name = "Debug Color",
             description = "Basic solid-color shader used to validate AGSL rendering.",
             sourceResourceId = R.raw.shader_debug_color
+        ),
+
+        //--> DEBUG SYSTEM UNIFORM (uResolution,utime,...)
+        ShaderPresetDefinition(
+            id = "system_uniforms",
+            name = "System Uniforms",
+            description = "Diagnostic shader used to validate system uniform updates.",
+            sourceResourceId = R.raw.shader_system_uniforms
+        ),
+
+        //--> DEBUG AUDIO UNIFORMS
+        ShaderPresetDefinition(
+            id = "audio_uniforms",
+            name = "Audio Uniforms",
+            description = "Diagnostic shader used to validate audio uniform updates.",
+            sourceResourceId = R.raw.shader_audio_uniforms
         )
+
+
+
 
     )
 
